@@ -6,6 +6,7 @@ add_executable(HellfireEngineTests
     StringId.cpp
     Transform.cpp
     Units.cpp
+    UUIDv4.cpp
 )
 
 target_link_libraries(HellfireEngineTests PRIVATE

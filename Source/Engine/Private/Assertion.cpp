@@ -4,6 +4,7 @@
 #include "fmt/format.h"
 
 #include <cstdio>
+#include <mutex>
 #include <string>
 
 #if __has_include(<stacktrace>)
@@ -34,7 +35,12 @@ void Assertion::writeFailure(std::string_view expression, const std::source_loca
         }
 
 #if defined(__cpp_lib_stacktrace) && defined(HELLFIRE_DEBUG)
-        text += fmt::format("\nstacktrace:\n{}", std::to_string(std::stacktrace::current()));
+        {
+            // libstdc++ crashes when two threads resolve their first stacktrace at once
+            static std::mutex stacktraceMutex;
+            const std::scoped_lock lock{stacktraceMutex};
+            text += fmt::format("\nstacktrace:\n{}", std::to_string(std::stacktrace::current()));
+        }
 #endif
 
         const auto logger = Logger::defaultLogger();

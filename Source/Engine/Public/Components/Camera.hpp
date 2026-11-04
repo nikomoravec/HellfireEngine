@@ -6,7 +6,7 @@
 
 namespace Hellfire::Engine::Components
 {
-class Transform;
+class GlobalTransform;
 
 class Camera final
 {
@@ -24,7 +24,8 @@ public:
     }
 
     // World space -> view space (+X right, +Y up, +Z forward), the basis projection() expects
-    [[nodiscard]] static glm::dmat4 view(const Transform& transform) noexcept;
+    [[nodiscard]] static glm::dmat4 view(const GlobalTransform& transform) noexcept;
+    [[nodiscard]] static glm::dmat4 viewRotation(const GlobalTransform& transform) noexcept;
 
     [[nodiscard]] glm::dmat4 projection(double aspectRatio) const noexcept;
 

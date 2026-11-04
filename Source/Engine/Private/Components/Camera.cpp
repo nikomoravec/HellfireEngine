@@ -1,9 +1,10 @@
 #include "Components/Camera.hpp"
-#include "Components/Transform.hpp"
+#include "Components/GlobalTransform.hpp"
 
 #include "Assertion.hpp"
 
 #include "glm/ext/matrix_double4x4.hpp"
+#include "glm/ext/matrix_transform.hpp"
 #include "glm/gtc/quaternion.hpp"
 #include "glm/trigonometric.hpp"
 
@@ -11,20 +12,20 @@
 
 namespace Hellfire::Engine::Components
 {
-glm::dmat4 Camera::view(const Transform& transform) noexcept
+glm::dmat4 Camera::view(const GlobalTransform& transform) noexcept
 {
-    const glm::dquat inverseRotation = glm::conjugate(transform.rotator().quaternion());
+    return viewRotation(transform) * glm::translate(glm::dmat4{1.0}, -transform.position());
+}
 
-    glm::dmat4 worldToCamera = glm::mat4_cast(inverseRotation);
-    worldToCamera[3] = glm::dvec4{inverseRotation * -transform.position(), 1.0};
-
+glm::dmat4 Camera::viewRotation(const GlobalTransform& transform) noexcept
+{
     constexpr glm::dmat4 ENGINE_TO_VIEW_BASIS{
         0.0, 0.0, 1.0, 0.0,
         1.0, 0.0, 0.0, 0.0,
         0.0, 1.0, 0.0, 0.0,
         0.0, 0.0, 0.0, 1.0};
 
-    return ENGINE_TO_VIEW_BASIS * worldToCamera;
+    return ENGINE_TO_VIEW_BASIS * glm::mat4_cast(glm::conjugate(transform.rotation()));
 }
 
 glm::dmat4 Camera::projection(double aspectRatio) const noexcept

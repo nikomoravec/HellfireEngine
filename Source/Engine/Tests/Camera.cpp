@@ -1,4 +1,5 @@
 #include "Components/Camera.hpp"
+#include "Components/GlobalTransform.hpp"
 #include "Components/Transform.hpp"
 #include "Logger.hpp"
 #include "Math/Rotator.hpp"
@@ -121,7 +122,7 @@ TEST_CASE("Engine forward, right and up land on depth, screen right and screen u
     }));
     const Camera camera{90.0, 1.0, 1000.0};
 
-    const glm::dmat4 viewProjection = camera.projection(1.0) * Camera::view(Transform{});
+    const glm::dmat4 viewProjection = camera.projection(1.0) * Camera::view(GlobalTransform{glm::dmat4{1.0}});
 
     CHECK(glm::distance(Projection::normalizedDeviceCoordinates(viewProjection, point), expected) < TOLERANCE);
 }
@@ -133,7 +134,7 @@ TEST_CASE("The field of view spans the screen width and the aspect ratio narrows
     const double halfWidth = 10.0 * std::tan(glm::radians(fov) * 0.5);
     const double halfHeight = halfWidth / aspectRatio;
 
-    const glm::dmat4 viewProjection = Camera{fov, 1.0, 1000.0}.projection(aspectRatio) * Camera::view(Transform{});
+    const glm::dmat4 viewProjection = Camera{fov, 1.0, 1000.0}.projection(aspectRatio) * Camera::view(GlobalTransform{glm::dmat4{1.0}});
 
     CHECK(glm::distance(Projection::normalizedDeviceCoordinates(viewProjection, glm::dvec3{10.0, halfWidth, 0.0}), glm::dvec3{1.0, 0.0, 0.1}) < TOLERANCE);
     CHECK(glm::distance(Projection::normalizedDeviceCoordinates(viewProjection, glm::dvec3{10.0, 0.0, halfHeight}), glm::dvec3{0.0, 1.0, 0.1}) < TOLERANCE);
@@ -145,7 +146,7 @@ TEST_CASE("Depth is 1 on the near plane and falls with distance", "[Camera]")
     const double distanceInNearPlanes = GENERATE(1.0, 2.0, 1000.0);
     const Camera camera{90.0, nearPlane, nearPlane * 10000.0};
 
-    const glm::dmat4 viewProjection = camera.projection(1.0) * Camera::view(Transform{});
+    const glm::dmat4 viewProjection = camera.projection(1.0) * Camera::view(GlobalTransform{glm::dmat4{1.0}});
     const glm::dvec3 result = Projection::normalizedDeviceCoordinates(viewProjection, glm::dvec3{nearPlane * distanceInNearPlanes, 0.0, 0.0});
 
     CHECK(std::abs(result.z - 1.0 / distanceInNearPlanes) < TOLERANCE);
@@ -156,12 +157,23 @@ TEST_CASE("view follows the camera position and rotation and ignores its scale",
     const Math::Rotator rotator = GENERATE(Math::Rotator{}, Math::Rotator{30.0, 40.0, 50.0}, Math::Rotator{-60.0, 170.0, -120.0}, Math::Rotator{90.0, 45.0, 0.0});
     const Transform transform{POSITION, rotator, SCALE};
 
-    const glm::dmat4 view = Camera::view(transform);
+    const glm::dmat4 view = Camera::view(GlobalTransform{transform.model()});
 
     CHECK(glm::distance(view * glm::dvec4{POSITION, 1.0}, glm::dvec4{0.0, 0.0, 0.0, 1.0}) < TOLERANCE);
     CHECK(glm::distance(view * glm::dvec4{POSITION + transform.forward() * 10.0, 1.0}, glm::dvec4{0.0, 0.0, 10.0, 1.0}) < TOLERANCE);
     CHECK(glm::distance(view * glm::dvec4{POSITION + transform.right() * 10.0, 1.0}, glm::dvec4{10.0, 0.0, 0.0, 1.0}) < TOLERANCE);
     CHECK(glm::distance(view * glm::dvec4{POSITION + transform.up() * 10.0, 1.0}, glm::dvec4{0.0, 10.0, 0.0, 1.0}) < TOLERANCE);
+}
+
+TEST_CASE("viewRotation is view for points already relative to the camera position", "[Camera]")
+{
+    const Math::Rotator rotator = GENERATE(Math::Rotator{}, Math::Rotator{30.0, 40.0, 50.0}, Math::Rotator{-60.0, 170.0, -120.0}, Math::Rotator{90.0, 45.0, 0.0});
+    const glm::dvec3 point = GENERATE(glm::dvec3{0.0}, glm::dvec3{100.0, -50.0, 25.0});
+    const GlobalTransform transform{Transform{POSITION, rotator, SCALE}.model()};
+
+    const glm::dvec4 expected = Camera::view(transform) * glm::dvec4{point, 1.0};
+
+    CHECK(glm::distance(Camera::viewRotation(transform) * glm::dvec4{point - POSITION, 1.0}, expected) < TOLERANCE);
 }
 
 TEST_CASE_METHOD(DefaultLoggerFixture, "projection reports a field of view outside (0, 180) degrees and returns identity", "[Camera]")

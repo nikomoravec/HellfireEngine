@@ -1,6 +1,7 @@
 add_executable(HellfireEngineTests
     Assertion.cpp
     Camera.cpp
+    GlobalTransform.cpp
     Hash.cpp
     Logger.cpp
     Rotator.cpp

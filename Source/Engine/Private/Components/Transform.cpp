@@ -9,11 +9,6 @@
 #include "glm/gtx/component_wise.hpp"
 #include "glm/matrix.hpp"
 
-namespace
-{
-constexpr double MINIMUM_AXIS_LENGTH = 1e-8;
-} // namespace
-
 namespace Hellfire::Engine::Components
 {
 Transform Transform::fromMatrix(const glm::dmat4& matrix) noexcept

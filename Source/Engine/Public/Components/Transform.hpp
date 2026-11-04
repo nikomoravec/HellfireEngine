@@ -14,6 +14,7 @@ public:
     static constexpr glm::dvec3 WORLD_FORWARD{1.0, 0.0, 0.0};
     static constexpr glm::dvec3 WORLD_RIGHT{0.0, 1.0, 0.0};
     static constexpr glm::dvec3 WORLD_UP{0.0, 0.0, 1.0};
+    static constexpr double MINIMUM_AXIS_LENGTH = 1e-8;
 
     constexpr Transform() noexcept
         : m_position(0.0)

@@ -13,10 +13,12 @@ include(FetchContent)
 FetchContent_Declare(cstring_view GIT_REPOSITORY https://github.com/bemanproject/cstring_view.git GIT_TAG v0.1.0)
 FetchContent_Declare(fmt GIT_REPOSITORY https://github.com/fmtlib/fmt.git GIT_TAG 12.1.0)
 FetchContent_Declare(glm GIT_REPOSITORY https://github.com/g-truc/glm GIT_TAG 1.0.3)
+FetchContent_Declare(entt GIT_REPOSITORY https://github.com/skypjack/entt.git GIT_TAG v4.0.0)
 
 FetchContent_MakeAvailable(cstring_view)
 FetchContent_MakeAvailable(fmt)
 FetchContent_MakeAvailable(glm)
+FetchContent_MakeAvailable(entt)
 
 target_compile_definitions(glm INTERFACE
     GLM_ENABLE_EXPERIMENTAL

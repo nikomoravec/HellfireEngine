@@ -6,6 +6,7 @@ add_executable(HellfireEngineTests
     Logger.cpp
     Rotator.cpp
     StringId.cpp
+    Time.cpp
     Transform.cpp
     Units.cpp
     UUIDv4.cpp

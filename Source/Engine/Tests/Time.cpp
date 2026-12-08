@@ -1,0 +1,219 @@
+#include "Logger.hpp"
+#include "Time.hpp"
+
+#include "catch2/catch_test_macros.hpp"
+#include "catch2/generators/catch_generators.hpp"
+
+#include <chrono>
+#include <concepts>
+#include <cstddef>
+#include <limits>
+#include <memory>
+
+namespace Hellfire::Engine::TimeTests
+{
+using namespace std::chrono_literals;
+
+constexpr double MAX_DELTA_SECONDS = std::chrono::duration<double>{Time::MAX_DELTA_TIME}.count();
+
+class CountingOutput final : public LogOutput
+{
+public:
+    explicit CountingOutput(std::size_t& messageCount) noexcept
+        : m_messageCount(messageCount)
+    {
+    }
+
+    void write(const LogMessage&) noexcept override
+    {
+        ++m_messageCount;
+    }
+
+private:
+    std::size_t& m_messageCount;
+};
+
+class DefaultLoggerFixture
+{
+public:
+    DefaultLoggerFixture()
+        : m_messageCount(0)
+        , m_logger()
+    {
+        m_logger.addOutput(std::make_unique<CountingOutput>(m_messageCount));
+        m_logger.makeDefault();
+    }
+
+protected:
+    std::size_t m_messageCount;
+    Logger m_logger;
+};
+
+TEST_CASE("A default Time is at frame zero with no elapsed time, unit scale and not paused", "[Time]")
+{
+    constexpr Time time{};
+
+    STATIC_CHECK(time.deltaTime() == 0.0);
+    STATIC_CHECK(time.unscaledDeltaTime() == 0.0);
+    STATIC_CHECK(time.elapsed() == 0.0);
+    STATIC_CHECK(time.unscaledElapsed() == 0.0);
+    STATIC_CHECK(time.frame() == 0u);
+    STATIC_CHECK(time.scale() == 1.0);
+    STATIC_CHECK_FALSE(time.isPaused());
+}
+
+TEST_CASE("advance takes a steady_clock frame duration but not floating point seconds", "[Time]")
+{
+    STATIC_CHECK(std::invocable<decltype(&Time::advance), Time&, std::chrono::steady_clock::duration>);
+    STATIC_CHECK_FALSE(std::invocable<decltype(&Time::advance), Time&, double>);
+    STATIC_CHECK_FALSE(std::invocable<decltype(&Time::advance), Time&, std::chrono::duration<double>>);
+}
+
+TEST_CASE("advance accumulates time and counts frames in constant evaluation", "[Time]")
+{
+    constexpr Time time = []
+    {
+        Time result{};
+        result.advance(125ms);
+        result.advance(125ms);
+        return result;
+    }();
+
+    STATIC_CHECK(time.deltaTime() == 0.125);
+    STATIC_CHECK(time.unscaledDeltaTime() == 0.125);
+    STATIC_CHECK(time.elapsed() == 0.25);
+    STATIC_CHECK(time.unscaledElapsed() == 0.25);
+    STATIC_CHECK(time.frame() == 2u);
+}
+
+TEST_CASE("A paused Time stops scaled time while unscaled time and the frame count keep running", "[Time]")
+{
+    constexpr Time time = []
+    {
+        Time result{};
+        result.advance(125ms);
+        result.pause();
+        result.advance(125ms);
+        return result;
+    }();
+
+    STATIC_CHECK(time.isPaused());
+    STATIC_CHECK(time.deltaTime() == 0.0);
+    STATIC_CHECK(time.elapsed() == 0.125);
+    STATIC_CHECK(time.unscaledDeltaTime() == 0.125);
+    STATIC_CHECK(time.unscaledElapsed() == 0.25);
+    STATIC_CHECK(time.frame() == 2u);
+}
+
+TEST_CASE("unpause resumes scaled time", "[Time]")
+{
+    constexpr Time time = []
+    {
+        Time result{};
+        result.pause();
+        result.advance(125ms);
+        result.unpause();
+        result.advance(125ms);
+        return result;
+    }();
+
+    STATIC_CHECK_FALSE(time.isPaused());
+    STATIC_CHECK(time.deltaTime() == 0.125);
+    STATIC_CHECK(time.elapsed() == 0.125);
+    STATIC_CHECK(time.unscaledElapsed() == 0.25);
+}
+
+TEST_CASE_METHOD(DefaultLoggerFixture, "setScale multiplies deltaTime and leaves unscaled time untouched", "[Time]")
+{
+    const auto [scale, expectedDeltaTime] = GENERATE(table<double, double>({
+        {2.0, 0.25},
+        {0.5, 0.0625},
+        {0.0, 0.0},
+    }));
+    Time time{};
+
+    time.setScale(scale);
+    time.advance(125ms);
+
+    CHECK(m_messageCount == 0u);
+    CHECK(time.scale() == scale);
+    CHECK(time.deltaTime() == expectedDeltaTime);
+    CHECK(time.elapsed() == expectedDeltaTime);
+    CHECK(time.unscaledDeltaTime() == 0.125);
+    CHECK(time.unscaledElapsed() == 0.125);
+}
+
+TEST_CASE("Pausing keeps the scale for when the Time is unpaused", "[Time]")
+{
+    constexpr Time time = []
+    {
+        Time result{};
+        result.setScale(2.0);
+        result.pause();
+        result.advance(125ms);
+        result.unpause();
+        result.advance(125ms);
+        return result;
+    }();
+
+    STATIC_CHECK(time.scale() == 2.0);
+    STATIC_CHECK(time.deltaTime() == 0.25);
+    STATIC_CHECK(time.elapsed() == 0.25);
+}
+
+TEST_CASE_METHOD(DefaultLoggerFixture, "setScale reports and ignores a negative or non-finite scale", "[Time]")
+{
+    const double scale = GENERATE(-1.0, -std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN());
+    Time time{};
+    time.setScale(2.0);
+
+    time.setScale(scale);
+    time.advance(125ms);
+
+    CHECK(m_messageCount == 1u);
+    CHECK(time.scale() == 2.0);
+    CHECK(time.deltaTime() == 0.25);
+}
+
+TEST_CASE_METHOD(DefaultLoggerFixture, "advance caps the delta at MAX_DELTA_TIME", "[Time]")
+{
+    const std::chrono::nanoseconds delta = GENERATE(as<std::chrono::nanoseconds>{}, Time::MAX_DELTA_TIME, Time::MAX_DELTA_TIME + 1ns, 1h, std::chrono::nanoseconds::max());
+    Time time{};
+
+    time.advance(delta);
+
+    CHECK(m_messageCount == 0u);
+    CHECK(time.unscaledDeltaTime() == MAX_DELTA_SECONDS);
+    CHECK(time.deltaTime() == MAX_DELTA_SECONDS);
+    CHECK(time.elapsed() == MAX_DELTA_SECONDS);
+    CHECK(time.unscaledElapsed() == MAX_DELTA_SECONDS);
+}
+
+TEST_CASE_METHOD(DefaultLoggerFixture, "advance reports a negative delta and counts it as a zero-length frame", "[Time]")
+{
+    const std::chrono::nanoseconds delta = GENERATE(as<std::chrono::nanoseconds>{}, -1ns, -1s, std::chrono::nanoseconds::min());
+    Time time{};
+    time.advance(125ms);
+
+    time.advance(delta);
+
+    CHECK(m_messageCount == 1u);
+    CHECK(time.deltaTime() == 0.0);
+    CHECK(time.unscaledDeltaTime() == 0.0);
+    CHECK(time.elapsed() == 0.125);
+    CHECK(time.unscaledElapsed() == 0.125);
+    CHECK(time.frame() == 2u);
+}
+
+TEST_CASE_METHOD(DefaultLoggerFixture, "advance accepts a zero delta without reporting", "[Time]")
+{
+    Time time{};
+
+    time.advance(0ns);
+
+    CHECK(m_messageCount == 0u);
+    CHECK(time.deltaTime() == 0.0);
+    CHECK(time.unscaledDeltaTime() == 0.0);
+    CHECK(time.frame() == 1u);
+}
+} // namespace Hellfire::Engine::TimeTests

@@ -3,6 +3,7 @@ add_executable(HellfireEngineTests
     Camera.cpp
     GlobalTransform.cpp
     Hash.cpp
+    Input.cpp
     Logger.cpp
     Rotator.cpp
     StringId.cpp

@@ -22,6 +22,7 @@ target_link_libraries(Hellfire PUBLIC
     glm::glm
     EnTT::EnTT
     magic_enum::magic_enum
+    enkiTS
 )
 
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 14)

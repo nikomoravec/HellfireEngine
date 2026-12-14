@@ -3,7 +3,7 @@
 #include "NoCopyNoMove.hpp"
 
 #include "entt/core/fwd.hpp"
-#include "entt/graph/fwd.hpp"
+#include "entt/graph/flow.hpp"
 
 #include <concepts>
 #include <cstdint>

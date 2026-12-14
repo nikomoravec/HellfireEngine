@@ -15,12 +15,17 @@ FetchContent_Declare(fmt GIT_REPOSITORY https://github.com/fmtlib/fmt.git GIT_TA
 FetchContent_Declare(glm GIT_REPOSITORY https://github.com/g-truc/glm GIT_TAG 1.0.3)
 FetchContent_Declare(entt GIT_REPOSITORY https://github.com/skypjack/entt.git GIT_TAG v4.0.0)
 FetchContent_Declare(magic_enum GIT_REPOSITORY https://github.com/Neargye/magic_enum.git GIT_TAG v0.9.8)
+FetchContent_Declare(enkiTS GIT_REPOSITORY https://github.com/dougbinks/enkiTS.git GIT_TAG v1.12)
+
+set(ENKITS_BUILD_C_INTERFACE OFF CACHE BOOL "" FORCE)
+set(ENKITS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 
 FetchContent_MakeAvailable(cstring_view)
 FetchContent_MakeAvailable(fmt)
 FetchContent_MakeAvailable(glm)
 FetchContent_MakeAvailable(entt)
 FetchContent_MakeAvailable(magic_enum)
+FetchContent_MakeAvailable(enkiTS)
 
 target_compile_definitions(glm INTERFACE
     GLM_ENABLE_EXPERIMENTAL

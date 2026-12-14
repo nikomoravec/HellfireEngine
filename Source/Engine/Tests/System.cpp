@@ -54,7 +54,7 @@ public:
 
     void declareAccess(SystemFlow& flow) noexcept override
     {
-        flow.bind(type());
+        flow.rw(type());
     }
 
     void tick() noexcept override
@@ -367,16 +367,18 @@ TEST_CASE_METHOD(SystemFixture, "Destroying a system through SystemBase runs its
     CHECK(destroyed);
 }
 
-TEST_CASE_METHOD(SystemFixture, "A system declares its access on a SystemFlow that allocates from a memory resource", "[System]")
+TEST_CASE_METHOD(SystemFixture, "A system declares its access on the task bound for it in a SystemFlow that allocates from a memory resource", "[System]")
 {
     std::pmr::monotonic_buffer_resource resource;
     SystemFlow flow{&resource};
     const std::unique_ptr<SystemBase> system = SystemBase::create<TickCountingSystem>(m_scene);
+    flow.bind(0);
 
     system->declareAccess(flow);
+    flow.bind(1).rw(system->type());
 
     CHECK(flow.get_allocator().resource() == &resource);
-    REQUIRE(flow.size() == 1u);
-    CHECK(flow[0] == system->type());
+    REQUIRE(flow.size() == 2u);
+    CHECK(flow.graph().contains(0u, 1u));
 }
 } // namespace Hellfire::Engine::SystemTests

@@ -8,6 +8,7 @@ add_executable(HellfireEngineTests
     Rotator.cpp
     StringId.cpp
     System.cpp
+    SystemGraph.cpp
     Time.cpp
     Transform.cpp
     Units.cpp

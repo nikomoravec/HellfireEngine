@@ -1,10 +1,14 @@
 #pragma once
 
 #include "Math/Rotator.hpp"
+#include "VersionedComponent.hpp"
 
 #include "glm/ext/matrix_double4x4.hpp"
 #include "glm/ext/quaternion_double.hpp"
 #include "glm/ext/vector_double3.hpp"
+
+#include <algorithm>
+#include <cstdint>
 
 namespace Hellfire::Engine::Components
 {
@@ -20,6 +24,7 @@ public:
         : m_position(0.0)
         , m_rotator()
         , m_scale(1.0)
+        , m_version(0)
     {
     }
 
@@ -27,7 +32,26 @@ public:
         : m_position(position)
         , m_rotator(rotator)
         , m_scale(scale)
+        , m_version(0)
     {
+    }
+
+    constexpr Transform(const Transform& other) noexcept = default;
+    constexpr Transform(Transform&& other) noexcept = default;
+
+    constexpr Transform& operator=(const Transform& other) noexcept
+    {
+        m_position = other.m_position;
+        m_rotator = other.m_rotator;
+        m_scale = other.m_scale;
+        m_version = std::max(m_version, other.m_version) + 1;
+
+        return *this;
+    }
+
+    constexpr Transform& operator=(Transform&& other) noexcept
+    {
+        return *this = other;
     }
 
     constexpr const glm::dvec3& position() const noexcept
@@ -35,9 +59,10 @@ public:
         return m_position;
     }
 
-    constexpr glm::dvec3& position() noexcept
+    constexpr void setPosition(const glm::dvec3& position) noexcept
     {
-        return m_position;
+        m_position = position;
+        m_version++;
     }
 
     constexpr const Math::Rotator& rotator() const noexcept
@@ -45,9 +70,10 @@ public:
         return m_rotator;
     }
 
-    constexpr Math::Rotator& rotator() noexcept
+    constexpr void setRotator(const Math::Rotator& rotator) noexcept
     {
-        return m_rotator;
+        m_rotator = rotator;
+        m_version++;
     }
 
     constexpr const glm::dvec3& scale() const noexcept
@@ -55,9 +81,15 @@ public:
         return m_scale;
     }
 
-    constexpr glm::dvec3& scale() noexcept
+    constexpr void setScale(const glm::dvec3& scale) noexcept
     {
-        return m_scale;
+        m_scale = scale;
+        m_version++;
+    }
+
+    [[nodiscard]] constexpr uint32_t version() const noexcept
+    {
+        return m_version;
     }
 
     [[nodiscard]] glm::dvec3 forward() const noexcept
@@ -79,11 +111,17 @@ public:
 
     [[nodiscard]] glm::dmat4 model() const noexcept;
 
-    constexpr bool operator==(const Transform& other) const noexcept = default;
+    constexpr bool operator==(const Transform& other) const noexcept
+    {
+        return m_position == other.m_position && m_rotator == other.m_rotator && m_scale == other.m_scale;
+    }
 
 private:
     glm::dvec3 m_position;
     Math::Rotator m_rotator;
     glm::dvec3 m_scale;
+    uint32_t m_version;
 };
+
+static_assert(VersionedComponent<Transform>);
 } // namespace Hellfire::Engine::Components

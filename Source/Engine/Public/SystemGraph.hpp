@@ -1,6 +1,7 @@
 #pragma once
 
 #include "NoCopyNoMove.hpp"
+#include "SystemUpdatePhase.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -14,8 +15,11 @@ class Dependency;
 
 namespace Hellfire::Engine
 {
+class CommandBuffer;
+class Input;
 class Scene;
 class SystemBase;
+class Time;
 
 namespace SystemGraphTests
 {
@@ -34,7 +38,7 @@ private:
     ~SystemGraph();
 
     void invalidate() noexcept;
-    void run(std::span<const std::unique_ptr<SystemBase>> systems, enki::TaskScheduler& scheduler) noexcept;
+    void run(SystemUpdatePhase phase, const Time& time, const Input& input, std::span<CommandBuffer> commandBuffers, std::span<const std::unique_ptr<SystemBase>> systems, enki::TaskScheduler& scheduler) noexcept;
 
 private:
     void rebuild(std::span<const std::unique_ptr<SystemBase>> systems) noexcept;

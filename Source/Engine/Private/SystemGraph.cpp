@@ -1,6 +1,8 @@
 #include "SystemGraph.hpp"
 
 #include "Assertion.hpp"
+#include "CacheLine.hpp"
+#include "CommandBuffer.hpp"
 #include "SystemBase.hpp"
 
 #include "TaskScheduler.h"
@@ -16,29 +18,30 @@
 
 namespace Hellfire::Engine
 {
-#ifdef __cpp_lib_hardware_interference_size
-constexpr std::size_t CACHE_LINE_SIZE = std::hardware_destructive_interference_size;
-#else
-constexpr std::size_t CACHE_LINE_SIZE = 64;
-#endif
-
 class alignas(CACHE_LINE_SIZE) SystemGraph::Node final : public enki::ITaskSet
 {
 public:
     Node() noexcept
         : m_system(nullptr)
+        , m_index(0)
         , m_dependencies()
+        , m_time(nullptr)
+        , m_input(nullptr)
+        , m_commandBuffers()
     {
     }
 
-    void ExecuteRange(enki::TaskSetPartition range, uint32_t) override
+    void ExecuteRange(enki::TaskSetPartition range, uint32_t threadNumber) override
     {
-        m_system->tickRange(range.start, range.end);
+        CommandBuffer& commands = m_commandBuffers[threadNumber];
+        commands.beginSegment(m_index, range.start);
+        m_system->tickRange(*m_time, *m_input, commands, range.start, range.end);
     }
 
-    void bind(SystemBase& system) noexcept
+    void bind(SystemBase& system, uint32_t index) noexcept
     {
         m_system = &system;
+        m_index = index;
     }
 
     [[nodiscard]] SystemUpdatePhase phase() const noexcept
@@ -51,8 +54,12 @@ public:
         m_system->declareAccess(flow);
     }
 
-    void prepare() noexcept
+    void prepare(const Time& time, const Input& input, std::span<CommandBuffer> commandBuffers) noexcept
     {
+        m_time = &time;
+        m_input = &input;
+        m_commandBuffers = commandBuffers;
+
         // enkiTS completes an empty set without calling ExecuteRange and still releases its dependents
         m_SetSize = m_system->workSize();
     }
@@ -73,7 +80,11 @@ public:
 
 private:
     SystemBase* m_system;
+    uint32_t m_index;
     std::span<enki::Dependency> m_dependencies;
+    const Time* m_time;
+    const Input* m_input;
+    std::span<CommandBuffer> m_commandBuffers;
 };
 
 SystemGraph::SystemGraph() noexcept
@@ -91,7 +102,7 @@ void SystemGraph::invalidate() noexcept
     m_valid = false;
 }
 
-void SystemGraph::run(std::span<const std::unique_ptr<SystemBase>> systems, enki::TaskScheduler& scheduler) noexcept
+void SystemGraph::run(SystemUpdatePhase phase, const Time& time, const Input& input, std::span<CommandBuffer> commandBuffers, std::span<const std::unique_ptr<SystemBase>> systems, enki::TaskScheduler& scheduler) noexcept
 {
     if (!m_valid)
     {
@@ -99,26 +110,24 @@ void SystemGraph::run(std::span<const std::unique_ptr<SystemBase>> systems, enki
     }
 
     HELLFIRE_VERIFY_RETURN_VOID(systems.size() == m_nodeCount, "SystemGraph was not invalidated after its systems changed");
+    HELLFIRE_VERIFY_RETURN_VOID(commandBuffers.size() == scheduler.GetNumTaskThreads(), "Expected one command buffer per task thread, got {} for {} threads", commandBuffers.size(), scheduler.GetNumTaskThreads());
 
     const std::span<Node> nodes{m_nodes.get(), m_nodeCount};
-    for (const SystemUpdatePhase phase : magic_enum::enum_values<SystemUpdatePhase>())
+    const auto phaseNodes = std::ranges::equal_range(nodes, phase, {}, &Node::phase);
+
+    for (Node& node : phaseNodes)
     {
-        const auto phaseNodes = std::ranges::equal_range(nodes, phase, {}, &Node::phase);
+        node.prepare(time, input, commandBuffers);
+    }
 
-        for (Node& node : phaseNodes)
-        {
-            node.prepare();
-        }
+    for (Node& node : phaseNodes | std::views::filter(&Node::isRoot))
+    {
+        scheduler.AddTaskSetToPipe(&node);
+    }
 
-        for (Node& node : phaseNodes | std::views::filter(&Node::isRoot))
-        {
-            scheduler.AddTaskSetToPipe(&node);
-        }
-
-        for (Node& node : phaseNodes)
-        {
-            scheduler.WaitforTask(&node);
-        }
+    for (Node& node : phaseNodes)
+    {
+        scheduler.WaitforTask(&node);
     }
 }
 
@@ -133,7 +142,7 @@ void SystemGraph::rebuild(std::span<const std::unique_ptr<SystemBase>> systems) 
     m_nodeCount = ordered.size();
     for (std::size_t index = 0; index < m_nodeCount; index++)
     {
-        m_nodes[index].bind(*ordered[index]);
+        m_nodes[index].bind(*ordered[index], static_cast<uint32_t>(index));
     }
 
     const std::span<Node> nodes{m_nodes.get(), m_nodeCount};

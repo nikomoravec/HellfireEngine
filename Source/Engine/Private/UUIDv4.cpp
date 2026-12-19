@@ -17,10 +17,22 @@ UUIDv4 UUIDv4::generate()
     std::array<uint32_t, BYTE_LENGTH / sizeof(uint32_t)> words{};
     std::ranges::generate(words, [&device, &distribution] { return distribution(device); });
 
-    std::array<std::byte, BYTE_LENGTH> bytes = std::bit_cast<std::array<std::byte, BYTE_LENGTH>>(words);
-    bytes[VERSION_BYTE_INDEX] = (bytes[VERSION_BYTE_INDEX] & ~VERSION_MASK) | VERSION_4;
-    bytes[VARIANT_BYTE_INDEX] = (bytes[VARIANT_BYTE_INDEX] & ~VARIANT_MASK) | VARIANT_RFC_9562;
+    return fromRandomBytes(std::bit_cast<std::array<std::byte, BYTE_LENGTH>>(words));
+}
 
-    return UUIDv4{bytes};
+UUIDv4 UUIDv4::generate(Generator& generator) noexcept
+{
+    const std::array<uint64_t, BYTE_LENGTH / sizeof(uint64_t)> words{generator(), generator()};
+
+    return fromRandomBytes(std::bit_cast<std::array<std::byte, BYTE_LENGTH>>(words));
+}
+
+UUIDv4::Generator UUIDv4::createGenerator()
+{
+    // 256 bits of seed: a single 32-bit seed would let separate scenes, threads and editor sessions repeat each other's UUIDs
+    std::random_device device{};
+    std::seed_seq seed{device(), device(), device(), device(), device(), device(), device(), device()};
+
+    return Generator{seed};
 }
 } // namespace Hellfire::Engine

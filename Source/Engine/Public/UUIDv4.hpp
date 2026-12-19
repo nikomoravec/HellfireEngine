@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <random>
 #include <span>
 #include <string_view>
 #include <system_error>
@@ -38,6 +39,8 @@ private:
 public:
     static constexpr size_t BYTE_LENGTH = 16;
     static constexpr size_t STRING_LENGTH = BYTE_LENGTH * 2 + GROUP_BOUNDARY_BYTE_INDICES.size();
+
+    using Generator = std::mt19937_64;
 
     enum class Error : uint32_t
     {
@@ -94,6 +97,8 @@ public:
     }
 
     [[nodiscard]] static UUIDv4 generate();
+    [[nodiscard]] static UUIDv4 generate(Generator& generator) noexcept;
+    [[nodiscard]] static Generator createGenerator();
 
     [[nodiscard]] constexpr std::array<char, STRING_LENGTH> toChars() const noexcept
     {
@@ -117,6 +122,14 @@ private:
         : m_data{}
     {
         std::ranges::copy(data, m_data.begin());
+    }
+
+    [[nodiscard]] static constexpr UUIDv4 fromRandomBytes(std::array<std::byte, BYTE_LENGTH> bytes) noexcept
+    {
+        bytes[VERSION_BYTE_INDEX] = (bytes[VERSION_BYTE_INDEX] & ~VERSION_MASK) | VERSION_4;
+        bytes[VARIANT_BYTE_INDEX] = (bytes[VARIANT_BYTE_INDEX] & ~VARIANT_MASK) | VARIANT_RFC_9562;
+
+        return UUIDv4{bytes};
     }
 
     constexpr bool hasVersion4Layout() const noexcept

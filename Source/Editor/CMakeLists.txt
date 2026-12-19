@@ -22,3 +22,7 @@ target_link_libraries(HellfireEditor
 if(MINGW)
     target_link_options(HellfireEditor PRIVATE -static)
 endif()
+
+if (HELLFIRE_BUILD_TESTS)
+    add_subdirectory(Tests)
+endif()

@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <limits>
+#include <ratio>
 
 namespace Hellfire::Engine
 {
@@ -13,6 +14,8 @@ class Time final
 {
 public:
     static constexpr std::chrono::nanoseconds MAX_DELTA_TIME = std::chrono::milliseconds{250};
+    static constexpr std::chrono::nanoseconds FIXED_DELTA_TIME = std::chrono::duration<int64_t, std::ratio<1, 64>>{1};
+    static constexpr uint32_t MAX_FIXED_STEPS_PER_FRAME = 8;
 
     constexpr Time() noexcept
         : m_deltaTime(0.0)
@@ -22,6 +25,7 @@ public:
         , m_frame(0)
         , m_scale(1.0)
         , m_paused(false)
+        , m_fixedAccumulator(0)
     {
     }
 
@@ -48,6 +52,11 @@ public:
     [[nodiscard]] constexpr uint64_t frame() const noexcept
     {
         return m_frame;
+    }
+
+    [[nodiscard]] constexpr double fixedInterpolation() const noexcept
+    {
+        return std::chrono::duration<double>{m_fixedAccumulator} / std::chrono::duration<double>{FIXED_DELTA_TIME};
     }
 
     constexpr void pause() noexcept
@@ -86,11 +95,31 @@ public:
         if (!m_paused)
         {
             m_deltaTime = m_unscaledDeltaTime * m_scale;
+
+            const std::chrono::duration<double> maxFixedBacklog{FIXED_DELTA_TIME * MAX_FIXED_STEPS_PER_FRAME};
+            m_fixedAccumulator += std::chrono::round<std::chrono::nanoseconds>(std::min(std::chrono::duration<double>{m_deltaTime}, maxFixedBacklog));
         }
 
         m_elapsed += m_deltaTime;
         m_unscaledElapsed += m_unscaledDeltaTime;
         m_frame++;
+    }
+
+    constexpr void advanceFixedStep() noexcept
+    {
+        m_unscaledDeltaTime = std::chrono::duration<double>{FIXED_DELTA_TIME}.count();
+        m_deltaTime = m_unscaledDeltaTime;
+        m_elapsed += m_deltaTime;
+        m_unscaledElapsed += m_unscaledDeltaTime;
+        m_frame++;
+    }
+
+    [[nodiscard]] constexpr uint32_t takeFixedSteps() noexcept
+    {
+        const auto steps = static_cast<uint32_t>(std::min<int64_t>(m_fixedAccumulator / FIXED_DELTA_TIME, MAX_FIXED_STEPS_PER_FRAME));
+        m_fixedAccumulator %= FIXED_DELTA_TIME;
+
+        return steps;
     }
 
 private:
@@ -101,5 +130,6 @@ private:
     uint64_t m_frame;
     double m_scale;
     bool m_paused;
+    std::chrono::nanoseconds m_fixedAccumulator;
 };
 } // namespace Hellfire::Engine

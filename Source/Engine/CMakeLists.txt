@@ -31,6 +31,7 @@ endif()
 
 target_compile_definitions(Hellfire PUBLIC
     $<$<CONFIG:Debug>:HELLFIRE_DEBUG>
+    $<$<BOOL:${WITH_EDITOR}>:HELLFIRE_EDITOR>
 )
 
 if (HELLFIRE_BUILD_TESTS)

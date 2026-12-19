@@ -204,6 +204,19 @@ public:
         m_mouseButtons.reset();
     }
 
+    void accumulate(const Input& frame) noexcept
+    {
+        m_keys = frame.m_keys;
+        m_keysDown |= frame.m_keysDown;
+        m_keysUp |= frame.m_keysUp;
+        m_mouseButtons = frame.m_mouseButtons;
+        m_mouseButtonsDown |= frame.m_mouseButtonsDown;
+        m_mouseButtonsUp |= frame.m_mouseButtonsUp;
+        m_mousePosition = frame.m_mousePosition;
+        m_mouseDelta += frame.m_mouseDelta;
+        m_mouseScrollDelta += frame.m_mouseScrollDelta;
+    }
+
     void moveMouse(glm::dvec2 position, glm::dvec2 delta) noexcept
     {
         m_mousePosition = position;

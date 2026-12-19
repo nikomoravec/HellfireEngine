@@ -1,4 +1,6 @@
 #include "System.hpp"
+#include "Components/EntityUUID.hpp"
+#include "Components/Transform.hpp"
 #include "Logger.hpp"
 #include "Scene.hpp"
 #include "SystemBase.hpp"
@@ -6,9 +8,11 @@
 #include "catch2/catch_test_macros.hpp"
 #include "catch2/generators/catch_generators.hpp"
 #include "catch2/matchers/catch_matchers_string.hpp"
+#include "catch2/matchers/catch_matchers_vector.hpp"
 #include "entt/core/type_info.hpp"
 #include "entt/graph/flow.hpp"
 #include "fmt/format.h"
+#include "glm/ext/vector_double3.hpp"
 
 #include <concepts>
 #include <cstdint>
@@ -45,19 +49,14 @@ public:
 class TickCountingSystem final : public System<TickCountingSystem>
 {
 public:
-    explicit TickCountingSystem(Scene& scene) noexcept
-        : System(scene)
+    TickCountingSystem() noexcept
+        : System()
         , m_typeDuringConstruction(type())
         , m_tickCount(0)
     {
     }
 
-    void declareAccess(SystemFlow& flow) noexcept override
-    {
-        flow.rw(type());
-    }
-
-    void tick() noexcept override
+    void tick(const Time&, const Input&, CommandBuffer&) noexcept override
     {
         ++m_tickCount;
     }
@@ -85,8 +84,8 @@ private:
 class PostUpdateSystem final : public System<PostUpdateSystem, PositionComponent, VelocityComponent>
 {
 public:
-    explicit PostUpdateSystem(Scene& scene) noexcept
-        : System(scene)
+    PostUpdateSystem() noexcept
+        : System()
     {
     }
 
@@ -95,13 +94,88 @@ public:
         return SystemUpdatePhase::POST_UPDATE;
     }
 
-    void declareAccess(SystemFlow&) noexcept override
+    void tick(const Time&, const Input&, CommandBuffer&) noexcept override
+    {
+    }
+};
+
+class MovementSystem final : public System<MovementSystem, const VelocityComponent, PositionComponent>
+{
+public:
+    MovementSystem() noexcept
+        : System()
     {
     }
 
-    void tick() noexcept override
+    void tick(const Time&, const Input&, CommandBuffer&) noexcept override
     {
     }
+};
+
+class PositionShiftingSystem final : public System<PositionShiftingSystem, Components::Transform>
+{
+public:
+    explicit PositionShiftingSystem(const glm::dvec3& offset) noexcept
+        : System()
+        , m_offset(offset)
+    {
+    }
+
+    void tick(const Time&, const Input&, CommandBuffer&) noexcept override
+    {
+        for (auto [entity, transform] : view<Components::Transform>().each())
+        {
+            transform.setPosition(transform.position() + m_offset);
+        }
+    }
+
+private:
+    glm::dvec3 m_offset;
+};
+
+class TransformReadingSystem final : public System<TransformReadingSystem, const Components::EntityUUID, const Components::Transform>
+{
+public:
+    TransformReadingSystem() noexcept
+        : System()
+        , m_viewedPositions()
+        , m_lookedUpPositions()
+    {
+    }
+
+    void tick(const Time&, const Input&, CommandBuffer&) noexcept override
+    {
+        m_viewedPositions.clear();
+        for (auto [entity, transform] : view<const Components::Transform>().each())
+        {
+            m_viewedPositions.push_back(transform.position());
+        }
+
+        m_lookedUpPositions.clear();
+        for (auto [entity, uuid] : view<const Components::EntityUUID>().each())
+        {
+            m_lookedUpPositions.push_back(getComponent<const Components::Transform>(entity)->position());
+        }
+    }
+
+    auto transformOf(entt::entity entity) noexcept
+    {
+        return getComponent<const Components::Transform>(entity);
+    }
+
+    const std::vector<glm::dvec3>& viewedPositions() const noexcept
+    {
+        return m_viewedPositions;
+    }
+
+    const std::vector<glm::dvec3>& lookedUpPositions() const noexcept
+    {
+        return m_lookedUpPositions;
+    }
+
+private:
+    std::vector<glm::dvec3> m_viewedPositions;
+    std::vector<glm::dvec3> m_lookedUpPositions;
 };
 
 class SplitSystem final : public System<SplitSystem>
@@ -109,20 +183,10 @@ class SplitSystem final : public System<SplitSystem>
 public:
     static constexpr uint32_t WORK_SIZE = 8;
 
-    explicit SplitSystem(Scene& scene) noexcept
-        : System(scene)
+    SplitSystem() noexcept
+        : System()
         , m_ranges()
-        , m_tickCount(0)
     {
-    }
-
-    void declareAccess(SystemFlow&) noexcept override
-    {
-    }
-
-    void tick() noexcept override
-    {
-        ++m_tickCount;
     }
 
     uint32_t workSize() const noexcept override
@@ -130,7 +194,7 @@ public:
         return WORK_SIZE;
     }
 
-    void tickRange(uint32_t first, uint32_t last) noexcept override
+    void tickRange(const Time&, const Input&, CommandBuffer&, uint32_t first, uint32_t last) noexcept override
     {
         m_ranges.emplace_back(first, last);
     }
@@ -140,31 +204,107 @@ public:
         return m_ranges;
     }
 
-    uint32_t tickCount() const noexcept
+private:
+    std::vector<std::pair<uint32_t, uint32_t>> m_ranges;
+};
+
+class ScoreComponent final
+{
+public:
+    explicit ScoreComponent(int32_t value) noexcept
+        : m_value(value)
     {
-        return m_tickCount;
+    }
+
+    [[nodiscard]] int32_t value() const noexcept
+    {
+        return m_value;
     }
 
 private:
-    std::vector<std::pair<uint32_t, uint32_t>> m_ranges;
-    uint32_t m_tickCount;
+    int32_t m_value;
+};
+
+class BonusComponent final
+{
+public:
+    explicit BonusComponent(int32_t value) noexcept
+        : m_value(value)
+    {
+    }
+
+    void add(int32_t value) noexcept
+    {
+        m_value += value;
+    }
+
+    [[nodiscard]] int32_t value() const noexcept
+    {
+        return m_value;
+    }
+
+private:
+    int32_t m_value;
+};
+
+class ScoreRangeSystem final : public System<ScoreRangeSystem, const ScoreComponent, BonusComponent>
+{
+public:
+    ScoreRangeSystem() noexcept
+        : System()
+    {
+    }
+
+    void tick(const Time&, const Input&, CommandBuffer&) noexcept override
+    {
+    }
+
+    [[nodiscard]] uint32_t scoreCount() const noexcept
+    {
+        return rangeSize<const ScoreComponent>();
+    }
+
+    [[nodiscard]] uint32_t bonusCount() const noexcept
+    {
+        return rangeSize<BonusComponent>();
+    }
+
+    [[nodiscard]] std::vector<entt::entity> visitScores(uint32_t first, uint32_t last) noexcept
+    {
+        std::vector<entt::entity> visited;
+        forEachInRange<const ScoreComponent>(first, last, [&visited](entt::entity entity, const ScoreComponent&) { visited.push_back(entity); });
+
+        return visited;
+    }
+
+    [[nodiscard]] std::vector<entt::entity> addScoresToBonuses(uint32_t first, uint32_t last) noexcept
+    {
+        std::vector<entt::entity> visited;
+        forEachInRange<const ScoreComponent, BonusComponent>(first, last, [&visited](entt::entity entity, const ScoreComponent& score, BonusComponent& bonus) {
+            bonus.add(score.value());
+            visited.push_back(entity);
+        });
+
+        return visited;
+    }
+
+    [[nodiscard]] int32_t bonusOf(entt::entity entity) noexcept
+    {
+        return getComponent<const BonusComponent>(entity)->value();
+    }
 };
 
 class ArgumentSystem final : public System<ArgumentSystem>
 {
 public:
-    ArgumentSystem(Scene& scene, int& value, std::unique_ptr<int> payload) noexcept
-        : System(scene)
+    ArgumentSystem(int& value, std::unique_ptr<int> payload) noexcept
+        : System()
         , m_value(value)
         , m_payload(std::move(payload))
     {
     }
 
-    void declareAccess(SystemFlow&) noexcept override
-    {
-    }
-
-    void tick() noexcept override
+    void tick(const Time&, const Input&, CommandBuffer&) noexcept override
     {
     }
 
@@ -186,8 +326,8 @@ private:
 class DestructionTrackingSystem final : public System<DestructionTrackingSystem>
 {
 public:
-    DestructionTrackingSystem(Scene& scene, bool& destroyed) noexcept
-        : System(scene)
+    explicit DestructionTrackingSystem(bool& destroyed) noexcept
+        : System()
         , m_destroyed(destroyed)
     {
     }
@@ -197,11 +337,7 @@ public:
         m_destroyed = true;
     }
 
-    void declareAccess(SystemFlow&) noexcept override
-    {
-    }
-
-    void tick() noexcept override
+    void tick(const Time&, const Input&, CommandBuffer&) noexcept override
     {
     }
 
@@ -233,6 +369,9 @@ public:
         : m_messages()
         , m_logger()
         , m_scene()
+        , m_time()
+        , m_input()
+        , m_commands()
     {
         m_logger.addOutput(std::make_unique<RecordingOutput>(m_messages));
         m_logger.makeDefault();
@@ -242,6 +381,9 @@ protected:
     std::vector<std::string> m_messages;
     Logger m_logger;
     Scene m_scene;
+    Time m_time;
+    Input m_input;
+    CommandBuffer m_commands;
 };
 
 TEST_CASE("A system cannot be copied or moved and SystemBase cannot be instantiated", "[System]")
@@ -253,7 +395,7 @@ TEST_CASE("A system cannot be copied or moved and SystemBase cannot be instantia
     STATIC_CHECK_FALSE(std::is_move_assignable_v<TickCountingSystem>);
 }
 
-TEST_CASE("create accepts only systems constructible from the scene and the given arguments", "[System]")
+TEST_CASE("create accepts only systems constructible from the given arguments alone", "[System]")
 {
     STATIC_CHECK(CreatableSystem<TickCountingSystem>);
     STATIC_CHECK(CreatableSystem<ArgumentSystem, int&, std::unique_ptr<int>>);
@@ -321,7 +463,7 @@ TEST_CASE_METHOD(SystemFixture, "The default tickRange ticks the system once for
 {
     const auto system = SystemBase::create<TickCountingSystem>(m_scene);
 
-    system->tickRange(0, system->workSize());
+    system->tickRange(m_time, m_input, m_commands, 0, system->workSize());
 
     CHECK(system->tickCount() == 1u);
     CHECK(m_messages.empty());
@@ -337,23 +479,32 @@ TEST_CASE_METHOD(SystemFixture, "The default tickRange reports and skips a range
     }));
     const auto system = SystemBase::create<TickCountingSystem>(m_scene);
 
-    system->tickRange(first, last);
+    system->tickRange(m_time, m_input, m_commands, first, last);
 
     CHECK(system->tickCount() == 0u);
     REQUIRE(m_messages.size() == 1u);
-    CHECK_THAT(m_messages[0], ContainsSubstring(fmt::format("System {} overrides workSize but not tickRange", entt::type_hash<TickCountingSystem>::value())));
+    CHECK_THAT(m_messages[0], ContainsSubstring(fmt::format("Range [{}, {}) is not the whole work of system {}", first, last, entt::type_hash<TickCountingSystem>::value())));
 }
 
-TEST_CASE_METHOD(SystemFixture, "A system that overrides workSize and tickRange receives each range and is never ticked whole", "[System]")
+TEST_CASE_METHOD(SystemFixture, "A system that overrides workSize and tickRange receives each range", "[System]")
 {
     const auto splitSystem = SystemBase::create<SplitSystem>(m_scene);
     SystemBase& system = *splitSystem;
 
-    system.tickRange(0, 4);
-    system.tickRange(4, system.workSize());
+    system.tickRange(m_time, m_input, m_commands, 0, 4);
+    system.tickRange(m_time, m_input, m_commands, 4, system.workSize());
 
     CHECK(splitSystem->ranges() == std::vector<std::pair<uint32_t, uint32_t>>{{0u, 4u}, {4u, SplitSystem::WORK_SIZE}});
-    CHECK(splitSystem->tickCount() == 0u);
+    CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(SystemFixture, "tick of a system that splits its work hands the whole work over as one range", "[System]")
+{
+    const auto splitSystem = SystemBase::create<SplitSystem>(m_scene);
+
+    splitSystem->tick(m_time, m_input, m_commands);
+
+    CHECK(splitSystem->ranges() == std::vector<std::pair<uint32_t, uint32_t>>{{0u, SplitSystem::WORK_SIZE}});
     CHECK(m_messages.empty());
 }
 
@@ -367,18 +518,170 @@ TEST_CASE_METHOD(SystemFixture, "Destroying a system through SystemBase runs its
     CHECK(destroyed);
 }
 
-TEST_CASE_METHOD(SystemFixture, "A system declares its access on the task bound for it in a SystemFlow that allocates from a memory resource", "[System]")
+TEST_CASE_METHOD(SystemFixture, "A system declares its const components as read and its other components as written on the task bound for it", "[System]")
 {
     std::pmr::monotonic_buffer_resource resource;
     SystemFlow flow{&resource};
-    const std::unique_ptr<SystemBase> system = SystemBase::create<TickCountingSystem>(m_scene);
+    const std::unique_ptr<SystemBase> system = SystemBase::create<MovementSystem>(m_scene);
     flow.bind(0);
 
     system->declareAccess(flow);
-    flow.bind(1).rw(system->type());
+    flow.bind(1).ro(entt::type_hash<VelocityComponent>::value());
+    flow.bind(2).ro(entt::type_hash<PositionComponent>::value());
 
+    const SystemFlow::graph_type graph = flow.graph();
     CHECK(flow.get_allocator().resource() == &resource);
-    REQUIRE(flow.size() == 2u);
-    CHECK(flow.graph().contains(0u, 1u));
+    REQUIRE(flow.size() == 3u);
+    CHECK_FALSE(graph.contains(0u, 1u));
+    CHECK(graph.contains(0u, 2u));
 }
+
+TEST_CASE("A system can access only the components it declares and its const components only for reading", "[System]")
+{
+    STATIC_CHECK(AccessibleBySystem<const VelocityComponent, const VelocityComponent, PositionComponent>);
+    STATIC_CHECK(AccessibleBySystem<PositionComponent, const VelocityComponent, PositionComponent>);
+    STATIC_CHECK(AccessibleBySystem<const PositionComponent, const VelocityComponent, PositionComponent>);
+    STATIC_CHECK_FALSE(AccessibleBySystem<VelocityComponent, const VelocityComponent, PositionComponent>);
+    STATIC_CHECK_FALSE(AccessibleBySystem<const Components::Transform, const VelocityComponent, PositionComponent>);
+    STATIC_CHECK_FALSE(AccessibleBySystem<const PositionComponent>);
+}
+
+TEST_CASE_METHOD(SystemFixture, "A system writes its components and reads its const components through a view", "[System]")
+{
+    m_scene.instantiate(Components::Transform{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{}, glm::dvec3{1.0}});
+    m_scene.instantiate(Components::Transform{glm::dvec3{-4.0, 5.0, -6.0}, Math::Rotator{}, glm::dvec3{1.0}});
+    const auto shiftingSystem = SystemBase::create<PositionShiftingSystem>(m_scene, glm::dvec3{10.0, 0.0, 0.0});
+    const auto readingSystem = SystemBase::create<TransformReadingSystem>(m_scene);
+
+    shiftingSystem->tick(m_time, m_input, m_commands);
+    readingSystem->tick(m_time, m_input, m_commands);
+
+    CHECK_THAT(readingSystem->viewedPositions(), Catch::Matchers::UnorderedEquals(std::vector<glm::dvec3>{glm::dvec3{11.0, 2.0, 3.0}, glm::dvec3{6.0, 5.0, -6.0}}));
+}
+
+TEST_CASE_METHOD(SystemFixture, "A system looks up a declared component of any entity and gets null for an entity without it", "[System]")
+{
+    m_scene.instantiate(Components::Transform{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{}, glm::dvec3{1.0}});
+    m_scene.instantiate(Components::Transform{glm::dvec3{-4.0, 5.0, -6.0}, Math::Rotator{}, glm::dvec3{1.0}});
+    const auto system = SystemBase::create<TransformReadingSystem>(m_scene);
+
+    system->tick(m_time, m_input, m_commands);
+
+    STATIC_CHECK(std::same_as<decltype(system->transformOf(entt::null)), const Components::Transform*>);
+    CHECK_THAT(system->lookedUpPositions(), Catch::Matchers::UnorderedEquals(std::vector<glm::dvec3>{glm::dvec3{1.0, 2.0, 3.0}, glm::dvec3{-4.0, 5.0, -6.0}}));
+    CHECK(system->transformOf(entt::null) == nullptr);
+}
+
+class ScoreFixture : public SystemFixture
+{
+public:
+    static constexpr int32_t BONUS = 10;
+
+    ScoreFixture()
+        : SystemFixture()
+        , m_entities()
+        , m_system(SystemBase::create<ScoreRangeSystem>(m_scene))
+    {
+        for (int32_t index = 0; index < 8; index++)
+        {
+            m_entities.push_back(m_scene.instantiate(UUIDv4::generate(), Components::Transform{}));
+        }
+        for (int32_t index = 0; index < 5; index++)
+        {
+            m_scene.addComponent<ScoreComponent>(m_entities[index], index + 1);
+        }
+        for (const int32_t index : {1, 3, 6})
+        {
+            m_scene.addComponent<BonusComponent>(m_entities[index], BONUS);
+        }
+    }
+
+protected:
+    [[nodiscard]] std::vector<entt::entity> scored() const noexcept
+    {
+        return {m_entities.begin(), m_entities.begin() + 5};
+    }
+
+    std::vector<entt::entity> m_entities;
+    std::unique_ptr<ScoreRangeSystem> m_system;
+};
+
+TEST_CASE_METHOD(ScoreFixture, "rangeSize counts the entities that have the lead component", "[System]")
+{
+    CHECK(m_system->scoreCount() == 5u);
+    CHECK(m_system->bonusCount() == 3u);
+}
+
+TEST_CASE_METHOD(ScoreFixture, "forEachInRange over the whole range visits each entity with the lead component once", "[System]")
+{
+    const std::vector<entt::entity> visited = m_system->visitScores(0, m_system->scoreCount());
+
+    CHECK_THAT(visited, Catch::Matchers::UnorderedEquals(scored()));
+    CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(ScoreFixture, "Ranges that cover the work visit every entity exactly once", "[System]")
+{
+    std::vector<entt::entity> visited = m_system->visitScores(0, 2);
+    const std::vector<entt::entity> rest = m_system->visitScores(2, m_system->scoreCount());
+    visited.insert(visited.end(), rest.begin(), rest.end());
+
+    CHECK(rest.size() == 3u);
+    CHECK_THAT(visited, Catch::Matchers::UnorderedEquals(scored()));
+}
+
+TEST_CASE_METHOD(ScoreFixture, "forEachInRange skips entities without another component and writes to it", "[System]")
+{
+    const std::vector<entt::entity> visited = m_system->addScoresToBonuses(0, m_system->scoreCount());
+
+    CHECK_THAT(visited, Catch::Matchers::UnorderedEquals(std::vector<entt::entity>{m_entities[1], m_entities[3]}));
+    CHECK(m_system->bonusOf(m_entities[1]) == BONUS + 2);
+    CHECK(m_system->bonusOf(m_entities[3]) == BONUS + 4);
+    CHECK(m_system->bonusOf(m_entities[6]) == BONUS);
+}
+
+TEST_CASE_METHOD(ScoreFixture, "An empty range visits nothing", "[System]")
+{
+    CHECK(m_system->visitScores(2, 2).empty());
+    CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(ScoreFixture, "A range outside the lead component storage is reported and visits nothing", "[System]")
+{
+    const auto [first, last] = GENERATE(table<uint32_t, uint32_t>({
+        {0u, 6u},
+        {5u, 6u},
+        {3u, 2u},
+    }));
+
+    CHECK(m_system->visitScores(first, last).empty());
+    REQUIRE(m_messages.size() == 1u);
+    CHECK_THAT(m_messages[0], ContainsSubstring("is out of"));
+}
+
+#if defined(HELLFIRE_EDITOR)
+TEST_CASE_METHOD(SystemFixture, "A view does not see entities marked as removed", "[System]")
+{
+    m_scene.instantiate(Components::Transform{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{}, glm::dvec3{1.0}});
+    const entt::entity marked = m_scene.instantiate(Components::Transform{glm::dvec3{-4.0, 5.0, -6.0}, Math::Rotator{}, glm::dvec3{1.0}});
+    m_scene.markAsRemoved(marked);
+    const auto system = SystemBase::create<TransformReadingSystem>(m_scene);
+
+    system->tick(m_time, m_input, m_commands);
+
+    CHECK(system->viewedPositions() == std::vector<glm::dvec3>{glm::dvec3{1.0, 2.0, 3.0}});
+}
+
+TEST_CASE_METHOD(ScoreFixture, "forEachInRange skips entities marked as removed", "[System]")
+{
+    m_scene.markAsRemoved(m_entities[1]);
+
+    const std::vector<entt::entity> scores = m_system->visitScores(0, m_system->scoreCount());
+    const std::vector<entt::entity> bonuses = m_system->addScoresToBonuses(0, m_system->scoreCount());
+
+    CHECK_THAT(scores, Catch::Matchers::UnorderedEquals(std::vector<entt::entity>{m_entities[0], m_entities[2], m_entities[3], m_entities[4]}));
+    CHECK(bonuses == std::vector<entt::entity>{m_entities[3]});
+    CHECK(m_system->bonusOf(m_entities[1]) == BONUS);
+}
+#endif
 } // namespace Hellfire::Engine::SystemTests

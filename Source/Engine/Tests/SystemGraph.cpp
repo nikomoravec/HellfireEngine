@@ -7,7 +7,7 @@
 #include "TaskScheduler.h"
 #include "catch2/catch_test_macros.hpp"
 #include "catch2/matchers/catch_matchers_string.hpp"
-#include "entt/core/hashed_string.hpp"
+#include "magic_enum/magic_enum.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <string>
 #include <thread>
 #include <utility>
@@ -32,9 +33,18 @@ constexpr uint32_t PAIR = 2;
 constexpr std::chrono::milliseconds MEETING_PATIENCE{5000};
 // Waited in full by every probe that must not overlap another
 constexpr std::chrono::milliseconds OVERLAP_PATIENCE{100};
-constexpr entt::id_type POSITION = entt::hashed_string::value("Position");
-constexpr entt::id_type VELOCITY = entt::hashed_string::value("Velocity");
-constexpr entt::id_type HEALTH = entt::hashed_string::value("Health");
+
+class PositionComponent final
+{
+};
+
+class VelocityComponent final
+{
+};
+
+class HealthComponent final
+{
+};
 
 // Shared by the probes of one test: orders their events and lets them detect each other running at the same time
 class Timeline final
@@ -77,15 +87,14 @@ private:
     std::atomic<uint32_t> m_peakRunning;
 };
 
-class ProbeSystem final : public System<ProbeSystem>
+template<typename... Components>
+class ProbeSystem final : public System<ProbeSystem<Components...>, Components...>
 {
 public:
-    ProbeSystem(Scene& scene, Timeline& timeline, SystemUpdatePhase phase) noexcept
-        : System(scene)
+    ProbeSystem(Timeline& timeline, SystemUpdatePhase phase) noexcept
+        : System<ProbeSystem, Components...>()
         , m_timeline(timeline)
         , m_phase(phase)
-        , m_reads()
-        , m_writes()
         , m_workSize(1)
         , m_participants(0)
         , m_patience()
@@ -95,18 +104,6 @@ public:
         , m_finishedAt(0)
         , m_metOthers(false)
     {
-    }
-
-    ProbeSystem& reads(entt::id_type resource) noexcept
-    {
-        m_reads.push_back(resource);
-        return *this;
-    }
-
-    ProbeSystem& writes(entt::id_type resource) noexcept
-    {
-        m_writes.push_back(resource);
-        return *this;
     }
 
     ProbeSystem& splits(uint32_t workSize) noexcept
@@ -127,29 +124,12 @@ public:
         return m_phase;
     }
 
-    void declareAccess(SystemFlow& flow) noexcept override
-    {
-        for (const entt::id_type resource : m_reads)
-        {
-            flow.ro(resource);
-        }
-
-        for (const entt::id_type resource : m_writes)
-        {
-            flow.rw(resource);
-        }
-    }
-
-    void tick() noexcept override
-    {
-    }
-
     uint32_t workSize() const noexcept override
     {
         return m_workSize;
     }
 
-    void tickRange(uint32_t first, uint32_t last) noexcept override
+    void tickRange(const Time&, const Input&, CommandBuffer&, uint32_t first, uint32_t last) noexcept override
     {
         const uint32_t startedAt = m_timeline.stamp();
         bool metOthers = false;
@@ -189,8 +169,6 @@ public:
 private:
     Timeline& m_timeline;
     SystemUpdatePhase m_phase;
-    std::vector<entt::id_type> m_reads;
-    std::vector<entt::id_type> m_writes;
     uint32_t m_workSize;
     uint32_t m_participants;
     std::chrono::milliseconds m_patience;
@@ -228,25 +206,45 @@ public:
         , m_timeline()
         , m_scheduler()
         , m_systems()
+        , m_time()
+        , m_input()
+        , m_commandBuffers()
         , m_graph()
     {
         m_logger.addOutput(std::make_unique<RecordingOutput>(m_messages));
         m_logger.makeDefault();
         m_scheduler.Initialize(THREAD_COUNT);
+        m_commandBuffers.resize(m_scheduler.GetNumTaskThreads());
     }
 
 protected:
-    ProbeSystem& addProbe(SystemUpdatePhase phase)
+    template<typename... Components>
+    ProbeSystem<Components...>& addProbe(SystemUpdatePhase phase)
     {
-        std::unique_ptr<ProbeSystem> probe = SystemBase::create<ProbeSystem>(m_scene, m_timeline, phase);
-        ProbeSystem& system = *probe;
+        std::unique_ptr<ProbeSystem<Components...>> probe = SystemBase::create<ProbeSystem<Components...>>(m_scene, m_timeline, phase);
+        ProbeSystem<Components...>& system = *probe;
         m_systems.push_back(std::move(probe));
         return system;
     }
 
     void run() noexcept
     {
-        m_graph.run(m_systems, m_scheduler);
+        for (const SystemUpdatePhase phase : magic_enum::enum_values<SystemUpdatePhase>())
+        {
+            m_graph.run(phase, m_time, m_input, m_commandBuffers.buffers(), m_systems, m_scheduler);
+            m_commandBuffers.apply(m_scene);
+        }
+    }
+
+    void runPhase(SystemUpdatePhase phase) noexcept
+    {
+        m_graph.run(phase, m_time, m_input, m_commandBuffers.buffers(), m_systems, m_scheduler);
+        m_commandBuffers.apply(m_scene);
+    }
+
+    void runWithCommandBuffers(std::span<CommandBuffer> commandBuffers) noexcept
+    {
+        m_graph.run(SystemUpdatePhase::UPDATE, m_time, m_input, commandBuffers, m_systems, m_scheduler);
     }
 
     void invalidate() noexcept
@@ -262,6 +260,9 @@ protected:
     std::vector<std::unique_ptr<SystemBase>> m_systems;
 
 private:
+    Time m_time;
+    Input m_input;
+    SceneCommandBuffersExecutor m_commandBuffers;
     SystemGraph m_graph;
 };
 
@@ -274,9 +275,9 @@ TEST_CASE_METHOD(SystemGraphFixture, "Running a graph without systems does nothi
 
 TEST_CASE_METHOD(SystemGraphFixture, "Every system is ticked with its whole work once per run", "[SystemGraph]")
 {
-    ProbeSystem& writer = addProbe(SystemUpdatePhase::UPDATE).writes(POSITION);
-    ProbeSystem& reader = addProbe(SystemUpdatePhase::UPDATE).reads(POSITION);
-    ProbeSystem& postUpdateSystem = addProbe(SystemUpdatePhase::POST_UPDATE);
+    const auto& writer = addProbe<PositionComponent>(SystemUpdatePhase::UPDATE);
+    const auto& reader = addProbe<const PositionComponent>(SystemUpdatePhase::UPDATE);
+    const auto& postUpdateSystem = addProbe(SystemUpdatePhase::POST_UPDATE);
 
     for (std::size_t frame = 0; frame < FRAME_COUNT; frame++)
     {
@@ -293,7 +294,7 @@ TEST_CASE_METHOD(SystemGraphFixture, "Every system is ticked with its whole work
 TEST_CASE_METHOD(SystemGraphFixture, "A system that splits its work receives ranges that cover it exactly once", "[SystemGraph]")
 {
     constexpr uint32_t WORK_SIZE = 1000;
-    const ProbeSystem& probe = addProbe(SystemUpdatePhase::UPDATE).splits(WORK_SIZE);
+    const auto& probe = addProbe(SystemUpdatePhase::UPDATE).splits(WORK_SIZE);
 
     run();
 
@@ -310,8 +311,8 @@ TEST_CASE_METHOD(SystemGraphFixture, "A system that splits its work receives ran
 
 TEST_CASE_METHOD(SystemGraphFixture, "A system without work is not ticked and still lets the systems waiting for it run", "[SystemGraph]")
 {
-    const ProbeSystem& idleSystem = addProbe(SystemUpdatePhase::UPDATE).writes(POSITION).splits(0);
-    const ProbeSystem& waitingSystem = addProbe(SystemUpdatePhase::UPDATE).writes(POSITION);
+    const auto& idleSystem = addProbe<PositionComponent>(SystemUpdatePhase::UPDATE).splits(0);
+    const auto& waitingSystem = addProbe<PositionComponent>(SystemUpdatePhase::UPDATE);
 
     run();
 
@@ -322,10 +323,10 @@ TEST_CASE_METHOD(SystemGraphFixture, "A system without work is not ticked and st
 
 TEST_CASE_METHOD(SystemGraphFixture, "Systems that access a resource another system writes run in the order they were added", "[SystemGraph]")
 {
-    const ProbeSystem& firstWriter = addProbe(SystemUpdatePhase::UPDATE).writes(POSITION);
-    const ProbeSystem& firstReader = addProbe(SystemUpdatePhase::UPDATE).reads(POSITION);
-    const ProbeSystem& secondReader = addProbe(SystemUpdatePhase::UPDATE).reads(POSITION);
-    const ProbeSystem& secondWriter = addProbe(SystemUpdatePhase::UPDATE).writes(POSITION);
+    const auto& firstWriter = addProbe<PositionComponent>(SystemUpdatePhase::UPDATE);
+    const auto& firstReader = addProbe<const PositionComponent>(SystemUpdatePhase::UPDATE);
+    const auto& secondReader = addProbe<const PositionComponent>(SystemUpdatePhase::UPDATE);
+    const auto& secondWriter = addProbe<PositionComponent>(SystemUpdatePhase::UPDATE);
 
     run();
 
@@ -337,9 +338,9 @@ TEST_CASE_METHOD(SystemGraphFixture, "Systems that access a resource another sys
 
 TEST_CASE_METHOD(SystemGraphFixture, "Systems that only read the same resource run at the same time", "[SystemGraph]")
 {
-    addProbe(SystemUpdatePhase::UPDATE).writes(POSITION);
-    const ProbeSystem& firstReader = addProbe(SystemUpdatePhase::UPDATE).reads(POSITION).meets(PAIR, MEETING_PATIENCE);
-    const ProbeSystem& secondReader = addProbe(SystemUpdatePhase::UPDATE).reads(POSITION).meets(PAIR, MEETING_PATIENCE);
+    addProbe<PositionComponent>(SystemUpdatePhase::UPDATE);
+    const auto& firstReader = addProbe<const PositionComponent>(SystemUpdatePhase::UPDATE).meets(PAIR, MEETING_PATIENCE);
+    const auto& secondReader = addProbe<const PositionComponent>(SystemUpdatePhase::UPDATE).meets(PAIR, MEETING_PATIENCE);
 
     run();
 
@@ -349,9 +350,9 @@ TEST_CASE_METHOD(SystemGraphFixture, "Systems that only read the same resource r
 
 TEST_CASE_METHOD(SystemGraphFixture, "Systems with disjoint access in a later phase run at the same time", "[SystemGraph]")
 {
-    addProbe(SystemUpdatePhase::UPDATE).writes(POSITION);
-    const ProbeSystem& velocitySystem = addProbe(SystemUpdatePhase::POST_UPDATE).writes(VELOCITY).meets(PAIR, MEETING_PATIENCE);
-    const ProbeSystem& healthSystem = addProbe(SystemUpdatePhase::POST_UPDATE).writes(HEALTH).meets(PAIR, MEETING_PATIENCE);
+    addProbe<PositionComponent>(SystemUpdatePhase::UPDATE);
+    const auto& velocitySystem = addProbe<VelocityComponent>(SystemUpdatePhase::POST_UPDATE).meets(PAIR, MEETING_PATIENCE);
+    const auto& healthSystem = addProbe<HealthComponent>(SystemUpdatePhase::POST_UPDATE).meets(PAIR, MEETING_PATIENCE);
 
     run();
 
@@ -361,8 +362,8 @@ TEST_CASE_METHOD(SystemGraphFixture, "Systems with disjoint access in a later ph
 
 TEST_CASE_METHOD(SystemGraphFixture, "A later phase starts after every system of an earlier phase finished, whatever order they were added in", "[SystemGraph]")
 {
-    const ProbeSystem& postUpdateSystem = addProbe(SystemUpdatePhase::POST_UPDATE).meets(PAIR, OVERLAP_PATIENCE);
-    const ProbeSystem& updateSystem = addProbe(SystemUpdatePhase::UPDATE).meets(PAIR, OVERLAP_PATIENCE);
+    const auto& postUpdateSystem = addProbe(SystemUpdatePhase::POST_UPDATE).meets(PAIR, OVERLAP_PATIENCE);
+    const auto& updateSystem = addProbe(SystemUpdatePhase::UPDATE).meets(PAIR, OVERLAP_PATIENCE);
 
     run();
 
@@ -373,23 +374,26 @@ TEST_CASE_METHOD(SystemGraphFixture, "A later phase starts after every system of
 
 TEST_CASE_METHOD(SystemGraphFixture, "A graph that was not invalidated after its systems changed reports it and runs nothing", "[SystemGraph]")
 {
-    const ProbeSystem& firstSystem = addProbe(SystemUpdatePhase::UPDATE);
+    const auto& firstSystem = addProbe(SystemUpdatePhase::UPDATE);
     run();
-    const ProbeSystem& addedSystem = addProbe(SystemUpdatePhase::UPDATE);
+    const auto& addedSystem = addProbe(SystemUpdatePhase::UPDATE);
 
     run();
 
     CHECK(firstSystem.ranges().size() == 1u);
     CHECK(addedSystem.ranges().empty());
-    REQUIRE(m_messages.size() == 1u);
-    CHECK_THAT(m_messages[0], ContainsSubstring("SystemGraph was not invalidated after its systems changed"));
+    REQUIRE(m_messages.size() == magic_enum::enum_count<SystemUpdatePhase>());
+    for (const std::string& message : m_messages)
+    {
+        CHECK_THAT(message, ContainsSubstring("SystemGraph was not invalidated after its systems changed"));
+    }
 }
 
 TEST_CASE_METHOD(SystemGraphFixture, "An invalidated graph is rebuilt from the current systems on its next run", "[SystemGraph]")
 {
-    const ProbeSystem& firstSystem = addProbe(SystemUpdatePhase::UPDATE).writes(POSITION);
+    const auto& firstSystem = addProbe<PositionComponent>(SystemUpdatePhase::UPDATE);
     run();
-    const ProbeSystem& addedSystem = addProbe(SystemUpdatePhase::UPDATE).reads(POSITION);
+    const auto& addedSystem = addProbe<const PositionComponent>(SystemUpdatePhase::UPDATE);
     invalidate();
 
     run();
@@ -398,5 +402,39 @@ TEST_CASE_METHOD(SystemGraphFixture, "An invalidated graph is rebuilt from the c
     REQUIRE(addedSystem.ranges().size() == 1u);
     CHECK(firstSystem.finishedAt() < addedSystem.startedAt());
     CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(SystemGraphFixture, "run ticks only the systems of the phase it was given", "[SystemGraph]")
+{
+    const auto& fixedSystem = addProbe(SystemUpdatePhase::FIXED_UPDATE);
+    const auto& updateSystem = addProbe(SystemUpdatePhase::UPDATE);
+    const auto& postUpdateSystem = addProbe(SystemUpdatePhase::POST_UPDATE);
+
+    runPhase(SystemUpdatePhase::UPDATE);
+
+    CHECK(fixedSystem.ranges().empty());
+    CHECK(updateSystem.ranges().size() == 1u);
+    CHECK(postUpdateSystem.ranges().empty());
+
+    runPhase(SystemUpdatePhase::FIXED_UPDATE);
+    runPhase(SystemUpdatePhase::FIXED_UPDATE);
+
+    CHECK(fixedSystem.ranges().size() == 2u);
+    CHECK(updateSystem.ranges().size() == 1u);
+    CHECK(postUpdateSystem.ranges().empty());
+    CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(SystemGraphFixture, "run reports a command buffer count that does not match the task threads and ticks nothing", "[SystemGraph]")
+{
+    const auto& probe = addProbe(SystemUpdatePhase::UPDATE);
+    SceneCommandBuffersExecutor tooFew{};
+    tooFew.resize(1);
+
+    runWithCommandBuffers(tooFew.buffers());
+
+    CHECK(probe.ranges().empty());
+    REQUIRE(m_messages.size() == 1u);
+    CHECK_THAT(m_messages[0], ContainsSubstring("Expected one command buffer per task thread"));
 }
 } // namespace Hellfire::Engine::SystemGraphTests

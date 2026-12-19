@@ -286,4 +286,92 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "Mouse button functions report and ignore
     CHECK(Count::matching(input, &Input::getMouseButtonDown) == 0);
     CHECK(Count::matching(input, &Input::getMouseButtonUp) == 0);
 }
+
+TEST_CASE("accumulate takes the held state and the mouse position from the frame", "[Input]")
+{
+    Input accumulated{};
+    accumulated.pressKey(Input::Key::A);
+    accumulated.pressMouseButton(Input::MouseButton::LEFT);
+    Input frame{};
+    frame.pressKey(Input::Key::B);
+    frame.pressMouseButton(Input::MouseButton::RIGHT);
+    frame.moveMouse(glm::dvec2{10.0, 20.0}, glm::dvec2{0.0});
+
+    accumulated.accumulate(frame);
+
+    CHECK_FALSE(accumulated.getKey(Input::Key::A));
+    CHECK(accumulated.getKey(Input::Key::B));
+    CHECK_FALSE(accumulated.getMouseButton(Input::MouseButton::LEFT));
+    CHECK(accumulated.getMouseButton(Input::MouseButton::RIGHT));
+    CHECK(accumulated.mousePosition() == glm::dvec2{10.0, 20.0});
+}
+
+TEST_CASE("accumulate keeps every press and release of several frames until the events are cleared", "[Input]")
+{
+    Input accumulated{};
+    Input frame{};
+    frame.pressKey(Input::Key::SPACE);
+    frame.pressMouseButton(Input::MouseButton::RIGHT);
+    accumulated.accumulate(frame);
+    frame.beginFrame();
+    frame.releaseKey(Input::Key::SPACE);
+    frame.releaseMouseButton(Input::MouseButton::RIGHT);
+
+    accumulated.accumulate(frame);
+
+    CHECK_FALSE(accumulated.getKey(Input::Key::SPACE));
+    CHECK(accumulated.getKeyDown(Input::Key::SPACE));
+    CHECK(accumulated.getKeyUp(Input::Key::SPACE));
+    CHECK_FALSE(accumulated.getMouseButton(Input::MouseButton::RIGHT));
+    CHECK(accumulated.getMouseButtonDown(Input::MouseButton::RIGHT));
+    CHECK(accumulated.getMouseButtonUp(Input::MouseButton::RIGHT));
+    CHECK(Count::matching(accumulated, &Input::getKeyDown) == 1);
+    CHECK(Count::matching(accumulated, &Input::getKeyUp) == 1);
+
+    accumulated.beginFrame();
+
+    CHECK(Count::matching(accumulated, &Input::getKeyDown) == 0);
+    CHECK(Count::matching(accumulated, &Input::getKeyUp) == 0);
+    CHECK(Count::matching(accumulated, &Input::getMouseButtonDown) == 0);
+    CHECK(Count::matching(accumulated, &Input::getMouseButtonUp) == 0);
+}
+
+TEST_CASE("accumulate sums the mouse and scroll deltas of several frames until the events are cleared", "[Input]")
+{
+    Input accumulated{};
+    Input frame{};
+    frame.moveMouse(glm::dvec2{1.0, 2.0}, glm::dvec2{1.0, 2.0});
+    frame.scrollMouse(glm::dvec2{0.0, 1.0});
+    accumulated.accumulate(frame);
+    frame.beginFrame();
+    frame.moveMouse(glm::dvec2{4.0, 5.0}, glm::dvec2{3.0, 3.0});
+    frame.scrollMouse(glm::dvec2{0.5, 2.0});
+
+    accumulated.accumulate(frame);
+
+    CHECK(accumulated.mouseDelta() == glm::dvec2{4.0, 5.0});
+    CHECK(accumulated.mouseScrollDelta() == glm::dvec2{0.5, 3.0});
+    CHECK(accumulated.mousePosition() == glm::dvec2{4.0, 5.0});
+
+    accumulated.beginFrame();
+
+    CHECK(accumulated.mouseDelta() == glm::dvec2{0.0});
+    CHECK(accumulated.mouseScrollDelta() == glm::dvec2{0.0});
+    CHECK(accumulated.mousePosition() == glm::dvec2{4.0, 5.0});
+}
+
+TEST_CASE("accumulate keeps a key that stays held without repeating its press", "[Input]")
+{
+    Input accumulated{};
+    Input frame{};
+    frame.pressKey(Input::Key::W);
+    accumulated.accumulate(frame);
+    accumulated.beginFrame();
+    frame.beginFrame();
+
+    accumulated.accumulate(frame);
+
+    CHECK(accumulated.getKey(Input::Key::W));
+    CHECK_FALSE(accumulated.getKeyDown(Input::Key::W));
+}
 } // namespace Hellfire::Engine::InputTests

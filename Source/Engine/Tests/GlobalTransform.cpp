@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstddef>
 #include <memory>
+#include <utility>
 
 namespace Hellfire::Engine::Components::GlobalTransformTests
 {
@@ -185,5 +186,55 @@ TEST_CASE("modelRelativeTo moves only the translation", "[GlobalTransform]")
     CHECK(result[1] == globalTransform.matrix()[1]);
     CHECK(result[2] == globalTransform.matrix()[2]);
     CHECK(result[3] == glm::dvec4{POSITION - origin, 1.0});
+}
+
+TEST_CASE("A default GlobalTransform is the identity at version zero", "[GlobalTransform]")
+{
+    STATIC_CHECK(VersionedComponent<GlobalTransform>);
+    STATIC_CHECK(GlobalTransform{}.matrix() == glm::dmat4{1.0});
+    STATIC_CHECK(GlobalTransform{}.version() == 0u);
+    STATIC_CHECK(GlobalTransform{MATRIX}.version() == 0u);
+}
+
+TEST_CASE("Copy and move construction of a GlobalTransform keep the version", "[GlobalTransform]")
+{
+    GlobalTransform source{};
+    source = GlobalTransform{MATRIX};
+    GlobalTransform movable{source};
+
+    const GlobalTransform copied{source};
+    const GlobalTransform moved{std::move(movable)};
+
+    CHECK(copied.version() == 1u);
+    CHECK(moved.version() == 1u);
+    CHECK(copied.matrix() == MATRIX);
+    CHECK(moved.matrix() == MATRIX);
+}
+
+TEST_CASE("Assigning a GlobalTransform copies the matrix and moves the version past both versions", "[GlobalTransform]")
+{
+    GlobalTransform first{};
+    GlobalTransform second{MATRIX};
+
+    first = second;
+    CHECK(first.matrix() == MATRIX);
+    CHECK(first.version() == 1u);
+
+    second = first;
+    CHECK(second.version() == 2u);
+
+    first = std::move(second);
+    CHECK(first.matrix() == MATRIX);
+    CHECK(first.version() == 3u);
+}
+
+TEST_CASE("GlobalTransform operator== compares only the matrix", "[GlobalTransform]")
+{
+    GlobalTransform assigned{};
+    assigned = GlobalTransform{MATRIX};
+
+    CHECK(assigned.version() != GlobalTransform{MATRIX}.version());
+    CHECK(assigned == GlobalTransform{MATRIX});
+    CHECK(assigned != GlobalTransform{});
 }
 } // namespace Hellfire::Engine::Components::GlobalTransformTests

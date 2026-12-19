@@ -15,7 +15,9 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <utility>
 
 namespace Hellfire::Engine::Components::TransformTests
 {
@@ -23,6 +25,21 @@ constexpr double ROUND_TRIP_TOLERANCE = 1e-9;
 constexpr double SNAPPED_ORIENTATION_LIMIT = 0.12;
 constexpr glm::dvec3 POSITION{10.0, -20.0, 30.0};
 constexpr glm::dvec3 SCALE{0.5, 2.0, 3.0};
+
+class Version final : public StaticOnly
+{
+public:
+    [[nodiscard]] static Transform transformAt(uint32_t version, const glm::dvec3& position)
+    {
+        Transform transform{};
+        for (uint32_t index = 0; index < version; index++)
+        {
+            transform.setPosition(position);
+        }
+
+        return transform;
+    }
+};
 
 class Matrix final : public StaticOnly
 {
@@ -103,13 +120,13 @@ TEST_CASE("operator== compares every component", "[Transform]")
     STATIC_CHECK(transform != Transform{POSITION, Math::Rotator{10.0, 20.0, 30.0}, glm::dvec3{1.0}});
 }
 
-TEST_CASE("Transform components can be written through their accessors", "[Transform]")
+TEST_CASE("Transform components can be written through their setters", "[Transform]")
 {
     Transform transform{};
 
-    transform.position() = POSITION;
-    transform.rotator().yaw() = 45.0;
-    transform.scale() = SCALE;
+    transform.setPosition(POSITION);
+    transform.setRotator(Math::Rotator{0.0, 45.0, 0.0});
+    transform.setScale(SCALE);
 
     CHECK(transform == Transform{POSITION, Math::Rotator{0.0, 45.0, 0.0}, SCALE});
 }
@@ -296,5 +313,110 @@ TEST_CASE("operator== compares components, not the transformation", "[Transform]
 
     CHECK(result != transform);
     CHECK(Matrix::distance(result.model(), transform.model()) < ROUND_TRIP_TOLERANCE);
+}
+
+TEST_CASE("A new Transform is a versioned component at version zero", "[Transform]")
+{
+    STATIC_CHECK(VersionedComponent<Transform>);
+    STATIC_CHECK(Transform{}.version() == 0u);
+    STATIC_CHECK(Transform{POSITION, Math::Rotator{10.0, 20.0, 30.0}, SCALE}.version() == 0u);
+}
+
+TEST_CASE("Each setter writes its value and bumps the version by one", "[Transform]")
+{
+    Transform transform{};
+
+    transform.setPosition(POSITION);
+    CHECK(transform.position() == POSITION);
+    CHECK(transform.version() == 1u);
+
+    transform.setRotator(Math::Rotator{10.0, 20.0, 30.0});
+    CHECK(transform.rotator() == Math::Rotator{10.0, 20.0, 30.0});
+    CHECK(transform.version() == 2u);
+
+    transform.setScale(SCALE);
+    CHECK(transform.scale() == SCALE);
+    CHECK(transform.version() == 3u);
+}
+
+TEST_CASE("A setter bumps the version even when it writes the same value", "[Transform]")
+{
+    Transform transform{POSITION, Math::Rotator{}, SCALE};
+
+    transform.setPosition(POSITION);
+    transform.setRotator(Math::Rotator{});
+    transform.setScale(SCALE);
+
+    CHECK(transform.version() == 3u);
+}
+
+TEST_CASE("Copy and move construction keep the version", "[Transform]")
+{
+    const Transform source = Version::transformAt(2, POSITION);
+    Transform movable{source};
+
+    const Transform copied{source};
+    const Transform moved{std::move(movable)};
+
+    CHECK(copied.version() == 2u);
+    CHECK(moved.version() == 2u);
+    CHECK(copied == source);
+    CHECK(moved == source);
+}
+
+TEST_CASE("Copy assignment copies the values and moves the version past both versions", "[Transform]")
+{
+    const auto [targetVersion, sourceVersion, expectedVersion] = GENERATE(table<uint32_t, uint32_t, uint32_t>({
+        {0u, 0u, 1u},
+        {3u, 1u, 4u},
+        {1u, 3u, 4u},
+        {5u, 5u, 6u},
+    }));
+    Transform target = Version::transformAt(targetVersion, glm::dvec3{-1.0});
+    const Transform source = Version::transformAt(sourceVersion, POSITION);
+
+    target = source;
+
+    CHECK(target == source);
+    CHECK(target.version() == expectedVersion);
+    CHECK(source.version() == sourceVersion);
+}
+
+TEST_CASE("Move assignment copies the values and moves the version past both versions", "[Transform]")
+{
+    const auto [targetVersion, sourceVersion, expectedVersion] = GENERATE(table<uint32_t, uint32_t, uint32_t>({
+        {0u, 0u, 1u},
+        {3u, 1u, 4u},
+        {1u, 3u, 4u},
+    }));
+    Transform target = Version::transformAt(targetVersion, glm::dvec3{-1.0});
+    Transform source = Version::transformAt(sourceVersion, POSITION);
+    const Transform expected = source;
+
+    target = std::move(source);
+
+    CHECK(target == expected);
+    CHECK(target.version() == expectedVersion);
+}
+
+TEST_CASE("Assigning a Transform to itself still bumps its version", "[Transform]")
+{
+    Transform transform = Version::transformAt(2, POSITION);
+    const Transform& alias = transform;
+
+    transform = alias;
+
+    CHECK(transform.position() == POSITION);
+    CHECK(transform.version() == 3u);
+}
+
+TEST_CASE("operator== ignores the version", "[Transform]")
+{
+    const Transform fresh{POSITION, Math::Rotator{}, glm::dvec3{1.0}};
+    const Transform changed = Version::transformAt(7, POSITION);
+
+    CHECK(fresh.version() != changed.version());
+    CHECK(fresh == changed);
+    CHECK(changed != Version::transformAt(7, -POSITION));
 }
 } // namespace Hellfire::Engine::Components::TransformTests

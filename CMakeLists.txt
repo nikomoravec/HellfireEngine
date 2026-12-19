@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED TRUE)
 
 option(HELLFIRE_BUILD_TESTS "Build Hellfire tests" ON)
+option(WITH_EDITOR "Build the Engine with Editor support" OFF)
 
 include(FetchContent)
 
@@ -43,4 +44,6 @@ if (HELLFIRE_BUILD_TESTS)
 endif()
 
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/Source/Engine")
-add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/Source/Editor")
+if (WITH_EDITOR)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/Source/Editor")
+endif()

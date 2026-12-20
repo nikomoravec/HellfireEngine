@@ -29,7 +29,8 @@ Scene::Scene() noexcept
     m_registry.storage<RemovedEntityTag>(); // prepare storage in advance while we have single threaded code
 #endif
 
-    emplaceSystem<TransformPropagationSystem>();
+    emplaceSystem<TransformPropagationSystem<SystemUpdatePhase::POST_FIXED_UPDATE>>();
+    emplaceSystem<TransformPropagationSystem<SystemUpdatePhase::POST_UPDATE>>();
 }
 
 void Scene::verifyStructuralAccess([[maybe_unused]] std::source_location caller) const noexcept

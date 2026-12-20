@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <expected>
 
 namespace Hellfire::Engine::Components
 {
@@ -19,6 +20,12 @@ public:
     static constexpr glm::dvec3 WORLD_RIGHT{0.0, 1.0, 0.0};
     static constexpr glm::dvec3 WORLD_UP{0.0, 0.0, 1.0};
     static constexpr double MINIMUM_AXIS_LENGTH = 1e-8;
+
+    enum class Error : uint32_t
+    {
+        NOT_FINITE,
+        DEGENERATE_AXIS
+    };
 
     constexpr Transform() noexcept
         : m_position(0.0)
@@ -107,7 +114,7 @@ public:
         return m_rotator.quaternion() * WORLD_UP;
     }
 
-    [[nodiscard]] static Transform fromMatrix(const glm::dmat4& matrix) noexcept;
+    [[nodiscard]] static std::expected<Transform, Error> fromMatrix(const glm::dmat4& matrix) noexcept;
 
     [[nodiscard]] glm::dmat4 model() const noexcept;
 

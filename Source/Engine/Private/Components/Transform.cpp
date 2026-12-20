@@ -6,13 +6,21 @@
 #include "glm/ext/matrix_double4x4.hpp"
 #include "glm/geometric.hpp"
 #include "glm/gtc/quaternion.hpp"
+#include "glm/gtc/type_ptr.hpp"
 #include "glm/gtx/component_wise.hpp"
 #include "glm/matrix.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <span>
+
 namespace Hellfire::Engine::Components
 {
-Transform Transform::fromMatrix(const glm::dmat4& matrix) noexcept
+std::expected<Transform, Transform::Error> Transform::fromMatrix(const glm::dmat4& matrix) noexcept
 {
+    const std::span values{glm::value_ptr(matrix), sizeof(matrix) / sizeof(double)};
+    HELLFIRE_VERIFY_RETURN_UNEXPECTED(std::ranges::all_of(values, [](double value) { return std::isfinite(value); }), Error::NOT_FINITE);
+
     const glm::dvec3 position{matrix[3]};
 
     const glm::dvec3 axisX{matrix[0]};
@@ -20,7 +28,7 @@ Transform Transform::fromMatrix(const glm::dmat4& matrix) noexcept
     const glm::dvec3 axisZ{matrix[2]};
 
     glm::dvec3 scale{glm::length(axisX), glm::length(axisY), glm::length(axisZ)};
-    HELLFIRE_VERIFY_RETURN_VALUE(glm::compMin(scale) > MINIMUM_AXIS_LENGTH, (Transform{position, Math::Rotator{}, scale}), "Matrix has a degenerate axis, scale ({}, {}, {})", scale.x, scale.y, scale.z);
+    HELLFIRE_VERIFY_RETURN_UNEXPECTED(glm::compMin(scale) > MINIMUM_AXIS_LENGTH && std::isfinite(glm::compMax(scale)), Error::DEGENERATE_AXIS);
 
     if (glm::dot(glm::cross(axisX, axisY), axisZ) < 0.0)
     {

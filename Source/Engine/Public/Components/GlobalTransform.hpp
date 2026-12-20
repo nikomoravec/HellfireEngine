@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SystemUpdatePhase.hpp"
 #include "VersionedComponent.hpp"
 
 #include "glm/ext/matrix_double3x3.hpp"
@@ -14,6 +15,8 @@
 namespace Hellfire::Engine
 {
 class Scene;
+
+template<SystemUpdatePhase Phase>
 class TransformPropagationSystem;
 
 namespace Components
@@ -22,7 +25,9 @@ namespace Components
 class GlobalTransform final
 {
     friend Scene;
-    friend TransformPropagationSystem;
+
+    template<SystemUpdatePhase Phase>
+    friend class ::Hellfire::Engine::TransformPropagationSystem;
 
 public:
     constexpr GlobalTransform() noexcept

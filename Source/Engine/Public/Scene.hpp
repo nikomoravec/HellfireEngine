@@ -98,6 +98,10 @@ public:
     template<typename T>
     [[nodiscard]] T* getComponent(entt::entity handle) noexcept
     {
+        static_assert(!std::same_as<T, Components::Hierarchy>, "Hierarchy component is changed only by Scene, ask for const Hierarchy");
+        static_assert(!std::same_as<T, Components::GlobalTransform>, "GlobalTransform component is changed only by Scene, ask for const GlobalTransform");
+        static_assert(!std::same_as<T, Components::EntityUUID>, "EntityUUID component is changed only by Scene, ask for const EntityUUID");
+
         verifyStructuralAccess();
 
         return m_registry.try_get<T>(handle);

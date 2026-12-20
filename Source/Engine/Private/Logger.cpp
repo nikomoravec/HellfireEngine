@@ -75,6 +75,8 @@ Logger::~Logger()
 
 void Logger::addOutput(std::unique_ptr<LogOutput> output)
 {
+    HELLFIRE_VERIFY_RETURN_VOID(output != nullptr, "Cannot add a null log output");
+
     const std::scoped_lock lock{m_mutex};
     m_outputs.push_back(std::move(output));
 }

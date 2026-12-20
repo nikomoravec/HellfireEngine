@@ -1,4 +1,5 @@
 #include "Logger.hpp"
+#include "Assertion.hpp"
 
 #include "beman/cstring_view/cstring_view.hpp"
 #include "fmt/base.h"
@@ -31,7 +32,7 @@ void LogConsoleOutput::write(const LogMessage& message) noexcept
     try
     {
         const auto logLevel = message.level();
-        if (logLevel == LogLevel::ERROR || logLevel == LogLevel::FATAL)
+        if (logLevel == LogLevel::ERR || logLevel == LogLevel::FATAL)
         {
             fmt::println(stderr, "{}", message.line());
             return;

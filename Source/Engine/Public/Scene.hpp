@@ -41,7 +41,7 @@ class Transform;
 
 class Scene final : NoCopyNoMove
 {
-    template<typename Derived, typename... Components>
+    template<typename Derived, SystemUpdatePhase Phase, typename... Components>
     friend class System;
 
 #if defined(HELLFIRE_EDITOR)

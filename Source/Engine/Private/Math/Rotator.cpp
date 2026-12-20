@@ -16,6 +16,9 @@ constexpr double UNIT_LENGTH_TOLERANCE = 1e-6;
 } // namespace
 
 Rotator::Rotator(const glm::dquat& rotation) noexcept
+    : m_pitch(0.0)
+    , m_yaw(0.0)
+    , m_roll(0.0)
 {
     HELLFIRE_VERIFY_LOG(std::abs(glm::dot(rotation, rotation) - 1.0) < UNIT_LENGTH_TOLERANCE, "Rotator built from a non-unit quaternion");
 

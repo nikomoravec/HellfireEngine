@@ -23,7 +23,7 @@ using SystemFlow = entt::basic_flow<std::pmr::polymorphic_allocator<entt::id_typ
 
 class SystemBase : public NoCopyNoMove
 {
-    template<typename Derived, typename... Components>
+    template<typename Derived, SystemUpdatePhase Phase, typename... Components>
     friend class System;
 
 public:
@@ -40,7 +40,7 @@ public:
 
     [[nodiscard]] entt::id_type type() const noexcept;
 
-    [[nodiscard]] virtual SystemUpdatePhase phase() const noexcept;
+    [[nodiscard]] SystemUpdatePhase phase() const noexcept;
     virtual void declareAccess(SystemFlow& flow) noexcept = 0;
 
     virtual void tick(const Time& time, const Input& input, CommandBuffer& commands) noexcept;
@@ -51,12 +51,13 @@ protected:
     const Scene& scene() const noexcept;
 
 private:
-    explicit SystemBase(entt::id_type type) noexcept;
+    SystemBase(entt::id_type type, SystemUpdatePhase phase) noexcept;
 
     virtual void bind(Scene& scene) noexcept = 0;
 
 private:
     Scene* m_scene;
     entt::id_type m_type;
+    SystemUpdatePhase m_phase;
 };
 } // namespace Hellfire::Engine

@@ -3,9 +3,10 @@
 
 namespace Hellfire::Engine
 {
-SystemBase::SystemBase(entt::id_type type) noexcept
+SystemBase::SystemBase(entt::id_type type, SystemUpdatePhase phase) noexcept
     : m_scene(nullptr)
     , m_type(type)
+    , m_phase(phase)
 {
 }
 
@@ -13,7 +14,7 @@ SystemBase::~SystemBase() = default;
 
 SystemUpdatePhase SystemBase::phase() const noexcept
 {
-    return SystemUpdatePhase::UPDATE;
+    return m_phase;
 }
 
 void SystemBase::tick(const Time& time, const Input& input, CommandBuffer& commands) noexcept

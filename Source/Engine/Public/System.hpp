@@ -18,7 +18,7 @@ namespace Hellfire::Engine
 template<typename Type, typename... Components>
 concept AccessibleBySystem = ((std::same_as<std::remove_const_t<Type>, std::remove_const_t<Components>> && (std::is_const_v<Type> || !std::is_const_v<Components>)) || ...);
 
-template<typename Derived, typename... Components>
+template<typename Derived, SystemUpdatePhase Phase, typename... Components>
 class System : public SystemBase
 {
     friend Derived;
@@ -95,15 +95,19 @@ protected:
     }
 
 private:
-    System() noexcept : SystemBase(entt::type_hash<Derived>::value())
+    System() noexcept : SystemBase(entt::type_hash<Derived>::value(), Phase)
     {
         static_assert(std::is_final_v<Derived>, "A system must be final so its type alone identifies it");
+        static_assert((!std::same_as<Components, ::Hellfire::Engine::Components::Hierarchy> && ...), "Hierarchy component is changed only by Scene, declare const Hierarchy");
+        static_assert((!std::same_as<Components, ::Hellfire::Engine::Components::EntityUUID> && ...), "EntityUUID component is changed only by Scene, declare const EntityUUID");
         static_assert(std::is_same_v<decltype(&Derived::workSize), decltype(&SystemBase::workSize)> == std::is_same_v<decltype(&Derived::tickRange), decltype(&SystemBase::tickRange)>, "Override workSize and tickRange together");
         static_assert(std::is_same_v<decltype(&Derived::tick), decltype(&SystemBase::tick)> != std::is_same_v<decltype(&Derived::tickRange), decltype(&SystemBase::tickRange)>, "Override either tick or the workSize and tickRange pair");
     }
 
     void bind(Scene& scene) noexcept final
     {
+        scene.verifyStructuralAccess();
+
         m_scene = &scene;
         (scene.m_registry.storage<std::remove_const_t<Components>>(), ...); // prepare storages in advance while we have single threaded code
     }

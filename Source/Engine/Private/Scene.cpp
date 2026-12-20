@@ -8,6 +8,7 @@
 
 #include "TaskScheduler.h"
 #include "glm/matrix.hpp"
+#include "magic_enum/magic_enum.hpp"
 
 namespace Hellfire::Engine
 {
@@ -206,7 +207,10 @@ void Scene::attach(entt::entity handle, entt::entity parentHandle, AttachRule ru
     if (rule == AttachRule::KEEP_WORLD)
     {
         const glm::dmat4 localMatrix = glm::inverse(computeGlobalMatrix(parentHandle)) * computeGlobalMatrix(handle);
-        m_registry.get<Components::Transform>(handle) = Components::Transform::fromMatrix(localMatrix);
+        const auto localTransform = Components::Transform::fromMatrix(localMatrix);
+        HELLFIRE_VERIFY_RETURN_VOID(localTransform.has_value(), "Cannot attach entity '{}' with KEEP_WORLD, its matrix relative to the parent cannot be decomposed: {}", m_registry.get<Components::EntityUUID>(handle).value(), magic_enum::enum_name(localTransform.error()));
+
+        m_registry.get<Components::Transform>(handle) = *localTransform;
     }
 
     unlink(handle);
@@ -221,7 +225,10 @@ void Scene::detach(entt::entity handle, AttachRule rule) noexcept
 
     if (rule == AttachRule::KEEP_WORLD)
     {
-        m_registry.get<Components::Transform>(handle) = Components::Transform::fromMatrix(computeGlobalMatrix(handle));
+        const auto worldTransform = Components::Transform::fromMatrix(computeGlobalMatrix(handle));
+        HELLFIRE_VERIFY_RETURN_VOID(worldTransform.has_value(), "Cannot detach entity '{}' with KEEP_WORLD, its world matrix cannot be decomposed: {}", m_registry.get<Components::EntityUUID>(handle).value(), magic_enum::enum_name(worldTransform.error()));
+
+        m_registry.get<Components::Transform>(handle) = *worldTransform;
     }
 
     unlink(handle);

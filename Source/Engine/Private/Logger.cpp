@@ -39,6 +39,7 @@ void LogConsoleOutput::write(const LogMessage& message) noexcept
         }
 
         fmt::println(stdout, "{}", message.line());
+        std::fflush(stdout);
     }
     catch (...)
     {

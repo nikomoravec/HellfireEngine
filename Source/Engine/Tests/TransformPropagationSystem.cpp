@@ -66,6 +66,45 @@ private:
     std::vector<std::string>& m_messages;
 };
 
+class StepMovingSystem final : public System<StepMovingSystem, SystemUpdatePhase::FIXED_UPDATE, Components::Transform>
+{
+public:
+    StepMovingSystem() noexcept
+        : System()
+    {
+    }
+
+    void tick(const Time&, const Input&, CommandBuffer&) noexcept override
+    {
+        for (auto [entity, transform] : view<Components::Transform>().each())
+        {
+            transform.setPosition(transform.position() + glm::dvec3{1.0, 0.0, 0.0});
+        }
+    }
+};
+
+template<SystemUpdatePhase Phase>
+class WorldRecordingSystem final : public System<WorldRecordingSystem<Phase>, Phase, const Components::GlobalTransform>
+{
+public:
+    explicit WorldRecordingSystem(std::vector<double>& seenPositions) noexcept
+        : System<WorldRecordingSystem, Phase, const Components::GlobalTransform>()
+        , m_seenPositions(seenPositions)
+    {
+    }
+
+    void tick(const Time&, const Input&, CommandBuffer&) noexcept override
+    {
+        for (auto [entity, globalTransform] : this->template view<const Components::GlobalTransform>().each())
+        {
+            m_seenPositions.push_back(globalTransform.position().x);
+        }
+    }
+
+private:
+    std::vector<double>& m_seenPositions;
+};
+
 class TransformPropagationFixture
 {
 public:
@@ -73,7 +112,7 @@ public:
         : m_messages()
         , m_logger()
         , m_scene()
-        , m_system(SystemBase::create<TransformPropagationSystem>(m_scene))
+        , m_system(SystemBase::create<TransformPropagationSystem<SystemUpdatePhase::POST_UPDATE>>(m_scene))
         , m_time()
         , m_input()
         , m_commands()
@@ -106,7 +145,7 @@ protected:
     std::vector<std::string> m_messages;
     Logger m_logger;
     Scene m_scene;
-    std::unique_ptr<TransformPropagationSystem> m_system;
+    std::unique_ptr<TransformPropagationSystem<SystemUpdatePhase::POST_UPDATE>> m_system;
     Time m_time;
     Input m_input;
     CommandBuffer m_commands;
@@ -253,6 +292,24 @@ TEST_CASE_METHOD(TransformPropagationFixture, "Scene::update propagates a large 
     {
         REQUIRE(globalOf(children[index]).position() == glm::dvec3{static_cast<double>(index), 1.0, 0.0});
     }
+    CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(TransformPropagationFixture, "Each fixed step sees the world matrices left by the step before it and UPDATE sees those of the last step", "[TransformPropagationSystem]")
+{
+    enki::TaskScheduler scheduler{};
+    scheduler.Initialize(4);
+    std::vector<double> seenByFixedSteps;
+    std::vector<double> seenByUpdate;
+    m_scene.emplaceSystem<StepMovingSystem>();
+    m_scene.emplaceSystem<WorldRecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(seenByFixedSteps);
+    m_scene.emplaceSystem<WorldRecordingSystem<SystemUpdatePhase::UPDATE>>(seenByUpdate);
+    create(Components::Transform{});
+
+    m_scene.update(50ms, Input{}, scheduler);
+
+    CHECK(seenByFixedSteps == std::vector<double>{0.0, 1.0, 2.0});
+    CHECK(seenByUpdate == std::vector<double>{3.0});
     CHECK(m_messages.empty());
 }
 

@@ -233,7 +233,7 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "A failed verify logs an ERROR in the Ass
     HELLFIRE_VERIFY_LOG(false, "message");
 
     REQUIRE(m_messages.size() == 1);
-    CHECK(m_messages[0].level() == LogLevel::ERROR);
+    CHECK(m_messages[0].level() == LogLevel::ERR);
     CHECK(m_messages[0].categoryName() == "Assertion");
 }
 

@@ -46,7 +46,7 @@ public:
     }
 };
 
-class TickCountingSystem final : public System<TickCountingSystem>
+class TickCountingSystem final : public System<TickCountingSystem, SystemUpdatePhase::UPDATE>
 {
 public:
     TickCountingSystem() noexcept
@@ -81,7 +81,7 @@ private:
     uint32_t m_tickCount;
 };
 
-class PostUpdateSystem final : public System<PostUpdateSystem, PositionComponent, VelocityComponent>
+class PostUpdateSystem final : public System<PostUpdateSystem, SystemUpdatePhase::POST_UPDATE, PositionComponent, VelocityComponent>
 {
 public:
     PostUpdateSystem() noexcept
@@ -89,17 +89,12 @@ public:
     {
     }
 
-    SystemUpdatePhase phase() const noexcept override
-    {
-        return SystemUpdatePhase::POST_UPDATE;
-    }
-
     void tick(const Time&, const Input&, CommandBuffer&) noexcept override
     {
     }
 };
 
-class MovementSystem final : public System<MovementSystem, const VelocityComponent, PositionComponent>
+class MovementSystem final : public System<MovementSystem, SystemUpdatePhase::UPDATE, const VelocityComponent, PositionComponent>
 {
 public:
     MovementSystem() noexcept
@@ -112,7 +107,7 @@ public:
     }
 };
 
-class PositionShiftingSystem final : public System<PositionShiftingSystem, Components::Transform>
+class PositionShiftingSystem final : public System<PositionShiftingSystem, SystemUpdatePhase::UPDATE, Components::Transform>
 {
 public:
     explicit PositionShiftingSystem(const glm::dvec3& offset) noexcept
@@ -133,7 +128,7 @@ private:
     glm::dvec3 m_offset;
 };
 
-class TransformReadingSystem final : public System<TransformReadingSystem, const Components::EntityUUID, const Components::Transform>
+class TransformReadingSystem final : public System<TransformReadingSystem, SystemUpdatePhase::UPDATE, const Components::EntityUUID, const Components::Transform>
 {
 public:
     TransformReadingSystem() noexcept
@@ -178,7 +173,7 @@ private:
     std::vector<glm::dvec3> m_lookedUpPositions;
 };
 
-class SplitSystem final : public System<SplitSystem>
+class SplitSystem final : public System<SplitSystem, SystemUpdatePhase::UPDATE>
 {
 public:
     static constexpr uint32_t WORK_SIZE = 8;
@@ -247,7 +242,7 @@ private:
     int32_t m_value;
 };
 
-class ScoreRangeSystem final : public System<ScoreRangeSystem, const ScoreComponent, BonusComponent>
+class ScoreRangeSystem final : public System<ScoreRangeSystem, SystemUpdatePhase::UPDATE, const ScoreComponent, BonusComponent>
 {
 public:
     ScoreRangeSystem() noexcept
@@ -294,7 +289,7 @@ public:
     }
 };
 
-class ArgumentSystem final : public System<ArgumentSystem>
+class ArgumentSystem final : public System<ArgumentSystem, SystemUpdatePhase::UPDATE>
 {
 public:
     ArgumentSystem(int& value, std::unique_ptr<int> payload) noexcept
@@ -323,7 +318,7 @@ private:
     std::unique_ptr<int> m_payload;
 };
 
-class DestructionTrackingSystem final : public System<DestructionTrackingSystem>
+class DestructionTrackingSystem final : public System<DestructionTrackingSystem, SystemUpdatePhase::UPDATE>
 {
 public:
     explicit DestructionTrackingSystem(bool& destroyed) noexcept
@@ -443,7 +438,7 @@ TEST_CASE_METHOD(SystemFixture, "A system's type is already set while its own co
     CHECK(system->typeDuringConstruction() == entt::type_hash<TickCountingSystem>::value());
 }
 
-TEST_CASE_METHOD(SystemFixture, "A system runs in the UPDATE phase unless it overrides phase", "[System]")
+TEST_CASE_METHOD(SystemFixture, "A system runs in the phase named in its System base", "[System]")
 {
     const std::unique_ptr<SystemBase> updateSystem = SystemBase::create<TickCountingSystem>(m_scene);
     const std::unique_ptr<SystemBase> postUpdateSystem = SystemBase::create<PostUpdateSystem>(m_scene);

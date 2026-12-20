@@ -45,6 +45,7 @@ constexpr double TOLERANCE = 1e-9;
 constexpr Components::Transform PARENT_TRANSFORM{glm::dvec3{10.0, -5.0, 2.0}, Math::Rotator{30.0, 45.0, 60.0}, glm::dvec3{2.0}};
 constexpr Components::Transform OTHER_PARENT_TRANSFORM{glm::dvec3{-3.0, 7.0, 1.0}, Math::Rotator{-20.0, 10.0, 90.0}, glm::dvec3{0.5}};
 constexpr Components::Transform CHILD_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{5.0, -15.0, 25.0}, glm::dvec3{1.0, 2.0, 3.0}};
+constexpr Components::Transform FLAT_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{5.0, -15.0, 25.0}, glm::dvec3{1.0, 2.0, 0.0}};
 
 class Matrix final : public StaticOnly
 {
@@ -133,46 +134,34 @@ public:
     bool m_spaceDown;
 };
 
-template<uint32_t Tag>
-class RecordingSystem final : public System<RecordingSystem<Tag>>
+template<SystemUpdatePhase Phase>
+class RecordingSystem final : public System<RecordingSystem<Phase>, Phase>
 {
 public:
-    RecordingSystem(SystemUpdatePhase phase, std::vector<Call>& calls) noexcept
-        : System<RecordingSystem>()
-        , m_phase(phase)
+    explicit RecordingSystem(std::vector<Call>& calls) noexcept
+        : System<RecordingSystem, Phase>()
         , m_calls(calls)
     {
     }
 
-    SystemUpdatePhase phase() const noexcept override
-    {
-        return m_phase;
-    }
-
     void tick(const Time& time, const Input& input, CommandBuffer&) noexcept override
     {
-        m_calls.emplace_back(m_phase, time.deltaTime(), input.getKeyDown(Input::Key::SPACE));
+        m_calls.emplace_back(Phase, time.deltaTime(), input.getKeyDown(Input::Key::SPACE));
     }
 
 private:
-    SystemUpdatePhase m_phase;
     std::vector<Call>& m_calls;
 };
 
-class SpawningSystem final : public System<SpawningSystem>
+template<SystemUpdatePhase Phase>
+class SpawningSystem final : public System<SpawningSystem<Phase>, Phase>
 {
 public:
-    explicit SpawningSystem(SystemUpdatePhase phase) noexcept
-        : System()
-        , m_phase(phase)
+    SpawningSystem() noexcept
+        : System<SpawningSystem, Phase>()
         , m_uuid()
         , m_seenSpawned()
     {
-    }
-
-    SystemUpdatePhase phase() const noexcept override
-    {
-        return m_phase;
     }
 
     void tick(const Time&, const Input&, CommandBuffer& commands) noexcept override
@@ -184,7 +173,7 @@ public:
             return;
         }
 
-        m_seenSpawned.push_back(scene().resolve(m_uuid) != entt::null);
+        m_seenSpawned.push_back(this->scene().resolve(m_uuid) != entt::null);
     }
 
     [[nodiscard]] const UUIDv4& uuid() const noexcept
@@ -198,24 +187,18 @@ public:
     }
 
 private:
-    SystemUpdatePhase m_phase;
     UUIDv4 m_uuid;
     std::vector<bool> m_seenSpawned;
 };
 
-class CheckingSystem final : public System<CheckingSystem>
+class CheckingSystem final : public System<CheckingSystem, SystemUpdatePhase::POST_UPDATE>
 {
 public:
-    explicit CheckingSystem(const SpawningSystem& spawner) noexcept
+    explicit CheckingSystem(const SpawningSystem<SystemUpdatePhase::UPDATE>& spawner) noexcept
         : System()
         , m_spawner(spawner)
         , m_seenSpawned()
     {
-    }
-
-    SystemUpdatePhase phase() const noexcept override
-    {
-        return SystemUpdatePhase::POST_UPDATE;
     }
 
     void tick(const Time&, const Input&, CommandBuffer&) noexcept override
@@ -229,18 +212,18 @@ public:
     }
 
 private:
-    const SpawningSystem& m_spawner;
+    const SpawningSystem<SystemUpdatePhase::UPDATE>& m_spawner;
     std::vector<bool> m_seenSpawned;
 };
 
 template<uint32_t Offset>
-class OrderedCommandSystem final : public System<OrderedCommandSystem<Offset>>
+class OrderedCommandSystem final : public System<OrderedCommandSystem<Offset>, SystemUpdatePhase::UPDATE>
 {
 public:
     static constexpr uint32_t WORK_SIZE = 4096;
 
     explicit OrderedCommandSystem(std::vector<uint32_t>& log) noexcept
-        : System<OrderedCommandSystem>()
+        : System<OrderedCommandSystem, SystemUpdatePhase::UPDATE>()
         , m_log(log)
     {
     }
@@ -497,6 +480,34 @@ TEST_CASE_METHOD(SceneFixture, "attach reports an entity or a parent that no lon
     CHECK(wasLogged("to a parent that no longer exists"));
 }
 
+TEST_CASE_METHOD(SceneFixture, "attach with KEEP_WORLD under a parent with a zero scale axis reports it and changes nothing", "[Scene]")
+{
+    const glm::dvec3 parentScale = GENERATE(glm::dvec3{0.0, 1.0, 1.0}, glm::dvec3{1.0, 0.0, 1.0}, glm::dvec3{1.0, 1.0, 0.0}, glm::dvec3{0.0});
+    const entt::entity parent = create(Components::Transform{PARENT_TRANSFORM.position(), PARENT_TRANSFORM.rotator(), parentScale});
+    const entt::entity child = create(CHILD_TRANSFORM);
+
+    m_scene.attach(child, parent, AttachRule::KEEP_WORLD);
+
+    CHECK(hierarchyOf(child).parent() == entt::null);
+    CHECK(hierarchyOf(parent).firstChild() == entt::null);
+    CHECK(transformOf(child) == CHILD_TRANSFORM);
+    CHECK(m_messages.size() == 1u);
+    CHECK(wasLogged("cannot be decomposed: NOT_FINITE"));
+}
+
+TEST_CASE_METHOD(SceneFixture, "attach with KEEP_WORLD of an entity with a zero scale axis reports it and changes nothing", "[Scene]")
+{
+    const entt::entity parent = create(PARENT_TRANSFORM);
+    const entt::entity child = create(FLAT_TRANSFORM);
+
+    m_scene.attach(child, parent, AttachRule::KEEP_WORLD);
+
+    CHECK(hierarchyOf(child).parent() == entt::null);
+    CHECK(transformOf(child) == FLAT_TRANSFORM);
+    CHECK(m_messages.size() == 1u);
+    CHECK(wasLogged("cannot be decomposed: DEGENERATE_AXIS"));
+}
+
 TEST_CASE_METHOD(SceneFixture, "detach with KEEP_WORLD makes a root that stays where it was in the world", "[Scene]")
 {
     const entt::entity parent = create(PARENT_TRANSFORM);
@@ -539,12 +550,71 @@ TEST_CASE_METHOD(SceneFixture, "detach reports an entity that no longer exists",
     CHECK(wasLogged("Cannot detach an entity that no longer exists"));
 }
 
+TEST_CASE_METHOD(SceneFixture, "detach with KEEP_WORLD of an entity with a zero scale axis reports it and keeps it attached", "[Scene]")
+{
+    const entt::entity parent = create(PARENT_TRANSFORM);
+    const entt::entity child = create(FLAT_TRANSFORM);
+    m_scene.attach(child, parent, AttachRule::KEEP_LOCAL);
+
+    m_scene.detach(child, AttachRule::KEEP_WORLD);
+
+    CHECK(hierarchyOf(child).parent() == parent);
+    CHECK(transformOf(child) == FLAT_TRANSFORM);
+    CHECK(m_messages.size() == 1u);
+    CHECK(wasLogged("its world matrix cannot be decomposed: DEGENERATE_AXIS"));
+}
+
+TEST_CASE_METHOD(SceneFixture, "update with a task scheduler that was never initialized reports it and runs no system", "[Scene]")
+{
+    std::vector<Call> calls;
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
+    enki::TaskScheduler idleScheduler{};
+
+    m_scene.update(50ms, Input{}, idleScheduler);
+
+    CHECK(calls.empty());
+    CHECK(m_messages.size() == 1u);
+    CHECK(wasLogged("needs an initialized task scheduler"));
+}
+
+TEST_CASE_METHOD(SceneFixture, "update from a thread the task scheduler does not know reports it and runs no system", "[Scene]")
+{
+    std::vector<Call> calls;
+
+    std::thread foreignThread{[this, &calls] {
+        Scene scene{};
+        scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
+        scene.update(50ms, Input{}, m_scheduler);
+    }};
+    foreignThread.join();
+
+    CHECK(calls.empty());
+    CHECK(m_messages.size() == 1u);
+    CHECK(wasLogged("needs an initialized task scheduler"));
+}
+
+TEST_CASE_METHOD(SceneFixture, "emplaceSystem reports a system that is already registered and returns the first one", "[Scene]")
+{
+    std::vector<Call> calls;
+    std::vector<Call> otherCalls;
+    const auto& first = m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
+
+    const auto& second = m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(otherCalls);
+    update();
+
+    CHECK(&second == &first);
+    CHECK(calls.size() == 1u);
+    CHECK(otherCalls.empty());
+    CHECK(m_messages.size() == 1u);
+    CHECK(wasLogged("is already registered"));
+}
+
 TEST_CASE_METHOD(SceneFixture, "update runs the fixed steps, then UPDATE, then POST_UPDATE", "[Scene]")
 {
     std::vector<Call> calls;
-    m_scene.emplaceSystem<RecordingSystem<0>>(SystemUpdatePhase::POST_UPDATE, calls);
-    m_scene.emplaceSystem<RecordingSystem<1>>(SystemUpdatePhase::UPDATE, calls);
-    m_scene.emplaceSystem<RecordingSystem<2>>(SystemUpdatePhase::FIXED_UPDATE, calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::POST_UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
 
     update(33'333'333ns, Input{});
 
@@ -556,11 +626,32 @@ TEST_CASE_METHOD(SceneFixture, "update runs the fixed steps, then UPDATE, then P
     CHECK(m_messages.empty());
 }
 
+TEST_CASE_METHOD(SceneFixture, "POST_FIXED_UPDATE runs after every fixed step with the fixed clock", "[Scene]")
+{
+    std::vector<Call> calls;
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::POST_UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::POST_FIXED_UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
+
+    update(33'333'333ns, Input{});
+
+    REQUIRE(calls.size() == 6u);
+    CHECK(calls[0].m_phase == SystemUpdatePhase::FIXED_UPDATE);
+    CHECK(calls[1].m_phase == SystemUpdatePhase::POST_FIXED_UPDATE);
+    CHECK(calls[2].m_phase == SystemUpdatePhase::FIXED_UPDATE);
+    CHECK(calls[3].m_phase == SystemUpdatePhase::POST_FIXED_UPDATE);
+    CHECK(calls[4].m_phase == SystemUpdatePhase::UPDATE);
+    CHECK(calls[5].m_phase == SystemUpdatePhase::POST_UPDATE);
+    CHECK(calls[1].m_deltaTime == 1.0 / 64.0);
+    CHECK(m_messages.empty());
+}
+
 TEST_CASE_METHOD(SceneFixture, "Fixed systems get the fixed clock and the other phases the frame clock", "[Scene]")
 {
     std::vector<Call> calls;
-    m_scene.emplaceSystem<RecordingSystem<0>>(SystemUpdatePhase::FIXED_UPDATE, calls);
-    m_scene.emplaceSystem<RecordingSystem<1>>(SystemUpdatePhase::UPDATE, calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
     m_scene.time().setScale(0.5);
 
     update(100ms, Input{});
@@ -575,8 +666,8 @@ TEST_CASE_METHOD(SceneFixture, "Fixed systems get the fixed clock and the other 
 TEST_CASE_METHOD(SceneFixture, "A paused scene runs no fixed steps but still runs UPDATE", "[Scene]")
 {
     std::vector<Call> calls;
-    m_scene.emplaceSystem<RecordingSystem<0>>(SystemUpdatePhase::FIXED_UPDATE, calls);
-    m_scene.emplaceSystem<RecordingSystem<1>>(SystemUpdatePhase::UPDATE, calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
     m_scene.time().pause();
 
     update(100ms, Input{});
@@ -589,8 +680,8 @@ TEST_CASE_METHOD(SceneFixture, "A paused scene runs no fixed steps but still run
 TEST_CASE_METHOD(SceneFixture, "A key pressed in a frame is seen pressed by only the first fixed step", "[Scene]")
 {
     std::vector<Call> calls;
-    m_scene.emplaceSystem<RecordingSystem<0>>(SystemUpdatePhase::FIXED_UPDATE, calls);
-    m_scene.emplaceSystem<RecordingSystem<1>>(SystemUpdatePhase::UPDATE, calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
     Input input{};
     input.pressKey(Input::Key::SPACE);
 
@@ -607,7 +698,7 @@ TEST_CASE_METHOD(SceneFixture, "A key pressed in a frame is seen pressed by only
 TEST_CASE_METHOD(SceneFixture, "A key pressed in a frame without fixed steps reaches the first fixed step of a later frame", "[Scene]")
 {
     std::vector<Call> calls;
-    m_scene.emplaceSystem<RecordingSystem<0>>(SystemUpdatePhase::FIXED_UPDATE, calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
     Input input{};
     input.pressKey(Input::Key::SPACE);
     update(10ms, input);
@@ -620,9 +711,27 @@ TEST_CASE_METHOD(SceneFixture, "A key pressed in a frame without fixed steps rea
     CHECK(calls[0].m_spaceDown);
 }
 
+TEST_CASE_METHOD(SceneFixture, "A key pressed while the scene is paused is not seen pressed by the fixed step after unpausing", "[Scene]")
+{
+    std::vector<Call> calls;
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
+    Input input{};
+    input.pressKey(Input::Key::SPACE);
+    m_scene.time().pause();
+    update(50ms, input);
+    REQUIRE(calls.empty());
+    input.beginFrame();
+    m_scene.time().unpause();
+
+    update(20ms, input);
+
+    REQUIRE(calls.size() == 1u);
+    CHECK_FALSE(calls[0].m_spaceDown);
+}
+
 TEST_CASE_METHOD(SceneFixture, "Commands of a fixed step are applied before the next fixed step", "[Scene]")
 {
-    const SpawningSystem& spawner = m_scene.emplaceSystem<SpawningSystem>(SystemUpdatePhase::FIXED_UPDATE);
+    const auto& spawner = m_scene.emplaceSystem<SpawningSystem<SystemUpdatePhase::FIXED_UPDATE>>();
 
     update(50ms, Input{});
 
@@ -632,7 +741,7 @@ TEST_CASE_METHOD(SceneFixture, "Commands of a fixed step are applied before the 
 
 TEST_CASE_METHOD(SceneFixture, "Commands of UPDATE are applied before POST_UPDATE", "[Scene]")
 {
-    const SpawningSystem& spawner = m_scene.emplaceSystem<SpawningSystem>(SystemUpdatePhase::UPDATE);
+    const auto& spawner = m_scene.emplaceSystem<SpawningSystem<SystemUpdatePhase::UPDATE>>();
     const CheckingSystem& checker = m_scene.emplaceSystem<CheckingSystem>(spawner);
 
     update();
@@ -855,7 +964,7 @@ constexpr int TERMINATE_EXIT_CODE = 44;
 constexpr auto FOREIGN_THREAD_PROCESS_TAG = "[.sceneForeignThreadProcess]";
 constexpr auto RUNNING_PHASE_PROCESS_TAG = "[.sceneRunningPhaseProcess]";
 
-class SmugglingSystem final : public System<SmugglingSystem>
+class SmugglingSystem final : public System<SmugglingSystem, SystemUpdatePhase::UPDATE>
 {
 public:
     explicit SmugglingSystem(Scene& scene) noexcept

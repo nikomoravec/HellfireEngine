@@ -318,11 +318,18 @@ TEST_CASE("LogLevel formats as its name", "[Logger][LogLevel]")
         {LogLevel::DEBUG, "DEBUG"},
         {LogLevel::INFO, "INFO"},
         {LogLevel::WARNING, "WARNING"},
-        {LogLevel::ERROR, "ERROR"},
+        {LogLevel::ERR, "ERROR"},
         {LogLevel::FATAL, "FATAL"},
     }));
 
     CHECK(fmt::format("{}", level) == expectedName);
+}
+
+TEST_CASE("LogLevel honours string format specs", "[Logger][LogLevel]")
+{
+    CHECK(fmt::format("[{:>7}]", LogLevel::INFO) == "[   INFO]");
+    CHECK(fmt::format("[{:<7}]", LogLevel::ERR) == "[ERROR  ]");
+    CHECK(fmt::format("{:.4}", LogLevel::WARNING) == "WARN");
 }
 
 TEST_CASE("LogLevel formats an unknown value with its number", "[Logger][LogLevel]")
@@ -350,11 +357,11 @@ TEST_CASE("LogMessage stores its fields", "[Logger][LogMessage]")
     const LogCategory category{"Renderer", LogLevel::WARNING};
     const auto time = std::chrono::system_clock::now();
 
-    const LogMessage message{category, LogLevel::ERROR, time, "text"};
+    const LogMessage message{category, LogLevel::ERR, time, "text"};
 
     CHECK(std::string_view{message.category().name().c_str()} == "Renderer");
     CHECK(message.category().minimumLevel() == LogLevel::WARNING);
-    CHECK(message.level() == LogLevel::ERROR);
+    CHECK(message.level() == LogLevel::ERR);
     CHECK(message.time() == time);
     CHECK(message.text() == "text");
 }
@@ -407,7 +414,7 @@ TEST_CASE("LogConsoleOutput writes messages below ERROR to stdout", "[Logger][Lo
 
 TEST_CASE("LogConsoleOutput writes ERROR and FATAL messages to stderr", "[Logger][LogConsoleOutput]")
 {
-    const auto level = GENERATE(LogLevel::ERROR, LogLevel::FATAL);
+    const auto level = GENERATE(LogLevel::ERR, LogLevel::FATAL);
     const LogMessage message{TEST_CATEGORY, level, FixedLocalTime::value(), "text"};
     LogConsoleOutput output;
 
@@ -421,7 +428,7 @@ TEST_CASE("LogConsoleOutput survives a stream that rejects writes", "[Logger][Lo
 {
     const auto [level, stream] = GENERATE(table<LogLevel, std::FILE*>({
         {LogLevel::INFO, stdout},
-        {LogLevel::ERROR, stderr},
+        {LogLevel::ERR, stderr},
     }));
     const TemporaryDirectory directory;
     const auto path = directory.path() / "ReadOnly.txt";
@@ -443,7 +450,7 @@ TEST_CASE("LogFileOutput flushes every line to the file as it is written", "[Log
     const TemporaryDirectory directory;
     const auto path = directory.path() / "Log.txt";
     const LogMessage firstMessage{TEST_CATEGORY, LogLevel::INFO, FixedLocalTime::value(), "first"};
-    const LogMessage secondMessage{TEST_CATEGORY, LogLevel::ERROR, FixedLocalTime::value(), "second"};
+    const LogMessage secondMessage{TEST_CATEGORY, LogLevel::ERR, FixedLocalTime::value(), "second"};
     LogFileOutput output{fmt::buffered_file{path.string(), "w"}};
 
     output.write(firstMessage);
@@ -505,7 +512,7 @@ TEST_CASE_METHOD(RecordingLoggerFixture, "Logger forwards every severity to its 
     CHECK(m_messages[1].text() == "info 2");
     CHECK(m_messages[2].level() == LogLevel::WARNING);
     CHECK(m_messages[2].text() == "warning 3");
-    CHECK(m_messages[3].level() == LogLevel::ERROR);
+    CHECK(m_messages[3].level() == LogLevel::ERR);
     CHECK(m_messages[3].text() == "error 4");
     CHECK(m_messages[3].categoryName() == "Verbose");
 }
@@ -516,7 +523,7 @@ TEST_CASE_METHOD(RecordingLoggerFixture, "Logger drops messages below the catego
         {LogLevel::DEBUG, 4u},
         {LogLevel::INFO, 3u},
         {LogLevel::WARNING, 2u},
-        {LogLevel::ERROR, 1u},
+        {LogLevel::ERR, 1u},
         {LogLevel::FATAL, 0u},
     }));
     const LogCategory category{"Filtered", minimumLevel};
@@ -595,6 +602,18 @@ TEST_CASE_METHOD(RecordingLoggerFixture, "Logger drops a message with an invalid
 
     REQUIRE(m_messages.size() == 1);
     CHECK(m_messages[0].text() == "recovered");
+}
+
+TEST_CASE_METHOD(RecordingLoggerFixture, "Logger reports a null output and keeps writing to the others", "[Logger]")
+{
+    m_logger.makeDefault();
+
+    m_logger.addOutput(nullptr);
+    m_logger.info(TEST_CATEGORY, "text");
+
+    REQUIRE(m_messages.size() == 2);
+    CHECK_THAT(m_messages[0].text(), ContainsSubstring("Cannot add a null log output"));
+    CHECK(m_messages[1].text() == "text");
 }
 
 TEST_CASE("Logger destroys its outputs", "[Logger]")

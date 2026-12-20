@@ -16,6 +16,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <limits>
 #include <memory>
 #include <utility>
 
@@ -224,7 +226,7 @@ TEST_CASE("fromMatrix recovers a Transform with positive scale", "[Transform]")
     const glm::dvec3 scale = GENERATE(glm::dvec3{1.0}, SCALE, glm::dvec3{100.0, 0.01, 1.0});
     const Transform transform{POSITION, Math::Rotator{pitch, yaw, roll}, scale};
 
-    const Transform result = Transform::fromMatrix(transform.model());
+    const Transform result = Transform::fromMatrix(transform.model()).value();
 
     CHECK(result.position() == POSITION);
     CHECK(result.rotator().equals(transform.rotator(), ROUND_TRIP_TOLERANCE));
@@ -241,7 +243,7 @@ TEST_CASE("fromMatrix moves a reflection onto the X scale", "[Transform]")
     }));
     const Transform transform{POSITION, Math::Rotator{}, scale};
 
-    const Transform result = Transform::fromMatrix(transform.model());
+    const Transform result = Transform::fromMatrix(transform.model()).value();
 
     CHECK(glm::distance(result.scale(), expectedScale) < ROUND_TRIP_TOLERANCE);
     CHECK(result.rotator().equals(expectedRotator, ROUND_TRIP_TOLERANCE));
@@ -259,7 +261,7 @@ TEST_CASE("fromMatrix keeps the model matrix of a Transform with negative scale"
     }));
     const Transform transform{POSITION, rotator, scale};
 
-    const Transform result = Transform::fromMatrix(transform.model());
+    const Transform result = Transform::fromMatrix(transform.model()).value();
 
     CHECK(glm::distance(result.scale(), expectedScale) < ROUND_TRIP_TOLERANCE);
     CHECK(Matrix::distance(result.model(), transform.model()) < ROUND_TRIP_TOLERANCE);
@@ -271,7 +273,7 @@ TEST_CASE("fromMatrix snaps to a pole like Rotator does", "[Transform]")
     const Transform transform{POSITION, Math::Rotator{pitch, 45.0, 30.0}, SCALE};
     const double minimumAxisAlignment = std::cos(glm::radians(SNAPPED_ORIENTATION_LIMIT));
 
-    const Transform result = Transform::fromMatrix(transform.model());
+    const Transform result = Transform::fromMatrix(transform.model()).value();
 
     CHECK(std::abs(result.rotator().pitch()) == 90.0);
     CHECK(glm::dot(result.forward(), transform.forward()) > minimumAxisAlignment);
@@ -281,24 +283,42 @@ TEST_CASE("fromMatrix snaps to a pole like Rotator does", "[Transform]")
     CHECK(glm::distance(result.scale(), SCALE) < ROUND_TRIP_TOLERANCE);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "fromMatrix reports a degenerate axis and keeps position and scale", "[Transform]")
+TEST_CASE_METHOD(DefaultLoggerFixture, "fromMatrix rejects a degenerate axis without reporting it", "[Transform]")
 {
     const glm::dvec3 scale = GENERATE(glm::dvec3{0.0, 1.0, 1.0}, glm::dvec3{1.0, 0.0, 1.0}, glm::dvec3{1.0, 1.0, 0.0}, glm::dvec3{0.0}, glm::dvec3{1e-9, 2.0, 3.0});
     const Transform transform{POSITION, Math::Rotator{30.0, 40.0, 50.0}, scale};
 
-    const Transform result = Transform::fromMatrix(transform.model());
+    CHECK(Transform::fromMatrix(transform.model()) == std::unexpected{Transform::Error::DEGENERATE_AXIS});
+    CHECK(m_messageCount == 0u);
+}
 
-    CHECK(m_messageCount == 1u);
-    CHECK(result.position() == POSITION);
-    CHECK(result.rotator() == Math::Rotator{});
-    CHECK(glm::distance(result.scale(), scale) < ROUND_TRIP_TOLERANCE);
+TEST_CASE_METHOD(DefaultLoggerFixture, "fromMatrix rejects a matrix with a NaN or infinite element without reporting it", "[Transform]")
+{
+    const double value = GENERATE(std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity());
+    const glm::length_t column = GENERATE(0, 1, 2, 3);
+    const glm::length_t row = GENERATE(0, 1, 2, 3);
+    glm::dmat4 matrix = Transform{POSITION, Math::Rotator{30.0, 40.0, 50.0}, SCALE}.model();
+    matrix[column][row] = value;
+
+    CHECK(Transform::fromMatrix(matrix) == std::unexpected{Transform::Error::NOT_FINITE});
+    CHECK(m_messageCount == 0u);
+}
+
+TEST_CASE_METHOD(DefaultLoggerFixture, "fromMatrix rejects an axis whose length overflows without reporting it", "[Transform]")
+{
+    const glm::length_t column = GENERATE(0, 1, 2);
+    glm::dmat4 matrix = Transform{POSITION, Math::Rotator{30.0, 40.0, 50.0}, SCALE}.model();
+    matrix[column] *= 1e200;
+
+    CHECK(Transform::fromMatrix(matrix) == std::unexpected{Transform::Error::DEGENERATE_AXIS});
+    CHECK(m_messageCount == 0u);
 }
 
 TEST_CASE_METHOD(DefaultLoggerFixture, "fromMatrix accepts a tiny scale above the degenerate limit", "[Transform]")
 {
     const Transform transform{POSITION, Math::Rotator{30.0, 40.0, 50.0}, glm::dvec3{1e-6, 2.0, 3.0}};
 
-    const Transform result = Transform::fromMatrix(transform.model());
+    const Transform result = Transform::fromMatrix(transform.model()).value();
 
     CHECK(m_messageCount == 0u);
     CHECK(result.rotator().equals(transform.rotator(), ROUND_TRIP_TOLERANCE));
@@ -309,7 +329,7 @@ TEST_CASE("operator== compares components, not the transformation", "[Transform]
 {
     const Transform transform{POSITION, Math::Rotator{}, glm::dvec3{1.0, -1.0, 1.0}};
 
-    const Transform result = Transform::fromMatrix(transform.model());
+    const Transform result = Transform::fromMatrix(transform.model()).value();
 
     CHECK(result != transform);
     CHECK(Matrix::distance(result.model(), transform.model()) < ROUND_TRIP_TOLERANCE);

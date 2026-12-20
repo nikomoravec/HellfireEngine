@@ -17,7 +17,6 @@ Scene::Scene() noexcept
     , m_uuidGenerator(UUIDv4::createGenerator())
     , m_roots()
     , m_time()
-    , m_input()
     , m_fixedTime()
     , m_fixedInput()
     , m_commandBuffers()
@@ -323,21 +322,27 @@ void Scene::update(std::chrono::nanoseconds unscaledDeltaTime, const Input& inpu
 {
     verifyStructuralAccess();
 
+    HELLFIRE_VERIFY_RETURN_VOID(scheduler.GetThreadNum() < scheduler.GetNumTaskThreads(), "Scene::update needs an initialized task scheduler and must be called from one of its threads");
+
     m_commandBuffers.resize(scheduler.GetNumTaskThreads());
 
     m_time.advance(unscaledDeltaTime);
-    m_input = input;
     m_fixedInput.accumulate(input);
+    if (m_time.isPaused())
+    {
+        m_fixedInput.beginFrame();
+    }
 
     const uint32_t fixedSteps = m_time.takeFixedSteps();
     for (uint32_t step = 0; step < fixedSteps; step++)
     {
         m_fixedTime.advanceFixedStep();
         runPhase(SystemUpdatePhase::FIXED_UPDATE, m_fixedTime, m_fixedInput, scheduler);
+        runPhase(SystemUpdatePhase::POST_FIXED_UPDATE, m_fixedTime, m_fixedInput, scheduler);
         m_fixedInput.beginFrame();
     }
 
-    runPhase(SystemUpdatePhase::UPDATE, m_time, m_input, scheduler);
-    runPhase(SystemUpdatePhase::POST_UPDATE, m_time, m_input, scheduler);
+    runPhase(SystemUpdatePhase::UPDATE, m_time, input, scheduler);
+    runPhase(SystemUpdatePhase::POST_UPDATE, m_time, input, scheduler);
 }
 } // namespace Hellfire::Engine

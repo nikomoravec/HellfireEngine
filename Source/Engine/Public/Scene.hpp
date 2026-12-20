@@ -152,7 +152,6 @@ private:
     std::vector<std::unique_ptr<SystemBase>> m_systems;
     SystemGraph m_graph;
     Time m_time;
-    Input m_input;
     Time m_fixedTime;
     Input m_fixedInput;
     SceneCommandBuffersExecutor m_commandBuffers;

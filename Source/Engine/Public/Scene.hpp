@@ -32,8 +32,6 @@
 
 namespace Hellfire::Engine
 {
-class TransformPropagationSystem;
-
 namespace Components
 {
 class Transform;

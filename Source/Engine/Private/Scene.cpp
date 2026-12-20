@@ -132,7 +132,7 @@ entt::entity Scene::resolve(const EntityReference& entity) const noexcept
     return it->second;
 }
 
-glm::dmat4 Scene::computeGlobalMatrix(entt::entity handle) noexcept
+glm::dmat4 Scene::computeGlobalMatrix(entt::entity handle) const noexcept
 {
     glm::dmat4 matrix{1.0};
     for (entt::entity current = handle; current != entt::null; current = m_registry.get<Components::Hierarchy>(current).m_parent)

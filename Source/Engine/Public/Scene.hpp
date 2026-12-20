@@ -142,7 +142,7 @@ private:
     void link(entt::entity handle, entt::entity parentHandle, entt::entity nextSiblingHandle) noexcept;
     void unlink(entt::entity handle) noexcept;
 
-    glm::dmat4 computeGlobalMatrix(entt::entity handle) noexcept;
+    glm::dmat4 computeGlobalMatrix(entt::entity handle) const noexcept;
 
 private:
     entt::registry m_registry;

@@ -9,7 +9,6 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
-#include <filesystem>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -24,7 +23,7 @@ enum class LogLevel : uint32_t
     DEBUG,
     INFO,
     WARNING,
-    ERROR,
+    ERR,
     FATAL
 };
 
@@ -148,11 +147,11 @@ public:
     template<typename... Args>
     void error(const LogCategory& category, fmt::format_string<Args...> format, Args&&... args) noexcept
     {
-        write(category, LogLevel::ERROR, format, fmt::make_format_args(args...));
+        write(category, LogLevel::ERR, format, fmt::make_format_args(args...));
     }
 
     template<typename... Args>
-    void fatal(const LogCategory& category, fmt::format_string<Args...> format, Args&&... args) noexcept
+    [[noreturn]] void fatal(const LogCategory& category, fmt::format_string<Args...> format, Args&&... args) noexcept
     {
         write(category, LogLevel::FATAL, format, fmt::make_format_args(args...));
         std::terminate();
@@ -175,15 +174,15 @@ struct fmt::formatter<Hellfire::Engine::LogLevel> : fmt::formatter<fmt::string_v
         switch (level)
         {
         case Hellfire::Engine::LogLevel::DEBUG:
-            return fmt::format_to(ctx.out(), "DEBUG");
+            return fmt::formatter<fmt::string_view>::format("DEBUG", ctx);
         case Hellfire::Engine::LogLevel::INFO:
-            return fmt::format_to(ctx.out(), "INFO");
+            return fmt::formatter<fmt::string_view>::format("INFO", ctx);
         case Hellfire::Engine::LogLevel::WARNING:
-            return fmt::format_to(ctx.out(), "WARNING");
-        case Hellfire::Engine::LogLevel::ERROR:
-            return fmt::format_to(ctx.out(), "ERROR");
+            return fmt::formatter<fmt::string_view>::format("WARNING", ctx);
+        case Hellfire::Engine::LogLevel::ERR:
+            return fmt::formatter<fmt::string_view>::format("ERROR", ctx);
         case Hellfire::Engine::LogLevel::FATAL:
-            return fmt::format_to(ctx.out(), "FATAL");
+            return fmt::formatter<fmt::string_view>::format("FATAL", ctx);
         }
 
         return fmt::format_to(ctx.out(), "Unknown LogLevel ({})", std::to_underlying(level));

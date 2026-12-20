@@ -38,7 +38,7 @@ std::byte* CommandBuffer::allocate(size_t size, size_t alignment) noexcept
     {
         if (m_usedBlocks == m_blocks.size())
         {
-            m_blocks.push_back(std::make_unique<std::byte[]>(BLOCK_SIZE));
+            m_blocks.push_back(std::make_unique_for_overwrite<std::byte[]>(BLOCK_SIZE));
         }
 
         m_usedBlocks++;

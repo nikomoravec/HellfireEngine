@@ -222,6 +222,27 @@ TEST_CASE_METHOD(SceneCommandsFixture, "DestroyCommand of an entity that no long
     CHECK(wasLogged("Cannot destroy an entity that no longer exists"));
 }
 
+TEST_CASE_METHOD(SceneCommandsFixture, "DestroyCommand with a default EntityReference reports it and destroys nothing", "[SceneCommands]")
+{
+    const entt::entity entity = create();
+    commands().emplaceCommand<DestroyCommand>(EntityReference{});
+
+    apply();
+
+    CHECK(m_scene.isValid(entity));
+    CHECK(wasLogged("Cannot destroy an entity that no longer exists"));
+}
+
+TEST_CASE_METHOD(SceneCommandsFixture, "DestroyCommand with a UUID that matches no entity reports it once", "[SceneCommands]")
+{
+    commands().emplaceCommand<DestroyCommand>(UUIDv4::generate());
+
+    apply();
+
+    CHECK(m_messages.size() == 1u);
+    CHECK(wasLogged("Cannot destroy an entity that no longer exists"));
+}
+
 TEST_CASE_METHOD(SceneCommandsFixture, "AddComponentCommand adds a component to an entity created earlier in the same batch", "[SceneCommands]")
 {
     const UUIDv4 uuid = commands().generateUUID();
@@ -319,6 +340,7 @@ TEST_CASE_METHOD(SceneCommandsFixture, "AttachCommand with a missing parent repo
     apply();
 
     CHECK(parentOf(child) == parent);
+    CHECK(m_messages.size() == 1u);
     CHECK(wasLogged("Cannot attach to a parent that does not exist"));
 }
 

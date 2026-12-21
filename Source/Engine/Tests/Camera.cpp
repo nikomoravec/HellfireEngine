@@ -14,10 +14,12 @@
 #include "glm/geometric.hpp"
 #include "glm/trigonometric.hpp"
 
+#include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <limits>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace Hellfire::Engine::Components::CameraTests
 {
@@ -35,36 +37,41 @@ public:
     }
 };
 
-class CountingOutput final : public LogOutput
+class RecordingOutput final : public LogOutput
 {
 public:
-    explicit CountingOutput(std::size_t& messageCount) noexcept
-        : m_messageCount(messageCount)
+    explicit RecordingOutput(std::vector<std::string>& messages) noexcept
+        : m_messages(messages)
     {
     }
 
-    void write(const LogMessage&) noexcept override
+    void write(const LogMessage& message) noexcept override
     {
-        ++m_messageCount;
+        m_messages.emplace_back(message.text());
     }
 
 private:
-    std::size_t& m_messageCount;
+    std::vector<std::string>& m_messages;
 };
 
 class DefaultLoggerFixture
 {
 public:
     DefaultLoggerFixture()
-        : m_messageCount(0)
+        : m_messages()
         , m_logger()
     {
-        m_logger.addOutput(std::make_unique<CountingOutput>(m_messageCount));
+        m_logger.addOutput(std::make_unique<RecordingOutput>(m_messages));
         m_logger.makeDefault();
     }
 
 protected:
-    std::size_t m_messageCount;
+    [[nodiscard]] bool wasLogged(const std::string& text) const noexcept
+    {
+        return std::ranges::any_of(m_messages, [&text](const std::string& message) { return message.find(text) != std::string::npos; });
+    }
+
+    std::vector<std::string> m_messages;
     Logger m_logger;
 };
 
@@ -113,14 +120,14 @@ TEST_CASE("Engine forward, right and up land on depth, screen right and screen u
 {
     // 90 degree horizontal field of view with a square aspect ratio, so the screen edges sit at 45 degrees
     const auto [point, expected] = GENERATE(table<glm::dvec3, glm::dvec3>({
-        {glm::dvec3{10.0, 0.0, 0.0}, glm::dvec3{0.0, 0.0, 0.1}},
-        {glm::dvec3{20.0, 0.0, 0.0}, glm::dvec3{0.0, 0.0, 0.05}},
-        {glm::dvec3{10.0, 10.0, 0.0}, glm::dvec3{1.0, 0.0, 0.1}},
-        {glm::dvec3{10.0, -10.0, 0.0}, glm::dvec3{-1.0, 0.0, 0.1}},
-        {glm::dvec3{10.0, 0.0, 10.0}, glm::dvec3{0.0, 1.0, 0.1}},
-        {glm::dvec3{10.0, 0.0, -10.0}, glm::dvec3{0.0, -1.0, 0.1}},
+        {glm::dvec3{10.0, 0.0, 0.0}, glm::dvec3{0.0, 0.0, 0.375}},
+        {glm::dvec3{20.0, 0.0, 0.0}, glm::dvec3{0.0, 0.0, 0.0625}},
+        {glm::dvec3{10.0, 10.0, 0.0}, glm::dvec3{1.0, 0.0, 0.375}},
+        {glm::dvec3{10.0, -10.0, 0.0}, glm::dvec3{-1.0, 0.0, 0.375}},
+        {glm::dvec3{10.0, 0.0, 10.0}, glm::dvec3{0.0, 1.0, 0.375}},
+        {glm::dvec3{10.0, 0.0, -10.0}, glm::dvec3{0.0, -1.0, 0.375}},
     }));
-    const Camera camera{90.0, 1.0, 1000.0};
+    const Camera camera{90.0, 5.0, 25.0};
 
     const glm::dmat4 viewProjection = camera.projection(1.0) * Camera::view(GlobalTransform{glm::dmat4{1.0}});
 
@@ -134,22 +141,26 @@ TEST_CASE("The field of view spans the screen width and the aspect ratio narrows
     const double halfWidth = 10.0 * std::tan(glm::radians(fov) * 0.5);
     const double halfHeight = halfWidth / aspectRatio;
 
-    const glm::dmat4 viewProjection = Camera{fov, 1.0, 1000.0}.projection(aspectRatio) * Camera::view(GlobalTransform{glm::dmat4{1.0}});
+    const glm::dmat4 viewProjection = Camera{fov, 5.0, 25.0}.projection(aspectRatio) * Camera::view(GlobalTransform{glm::dmat4{1.0}});
 
-    CHECK(glm::distance(Projection::normalizedDeviceCoordinates(viewProjection, glm::dvec3{10.0, halfWidth, 0.0}), glm::dvec3{1.0, 0.0, 0.1}) < TOLERANCE);
-    CHECK(glm::distance(Projection::normalizedDeviceCoordinates(viewProjection, glm::dvec3{10.0, 0.0, halfHeight}), glm::dvec3{0.0, 1.0, 0.1}) < TOLERANCE);
+    CHECK(glm::distance(Projection::normalizedDeviceCoordinates(viewProjection, glm::dvec3{10.0, halfWidth, 0.0}), glm::dvec3{1.0, 0.0, 0.375}) < TOLERANCE);
+    CHECK(glm::distance(Projection::normalizedDeviceCoordinates(viewProjection, glm::dvec3{10.0, 0.0, halfHeight}), glm::dvec3{0.0, 1.0, 0.375}) < TOLERANCE);
 }
 
-TEST_CASE("Depth is 1 on the near plane and falls with distance", "[Camera]")
+TEST_CASE("Depth is 1 on the near plane, 0 on the far plane and negative beyond it", "[Camera]")
 {
     const double nearPlane = GENERATE(0.02, 1.0, 10.0);
-    const double distanceInNearPlanes = GENERATE(1.0, 2.0, 1000.0);
-    const Camera camera{90.0, nearPlane, nearPlane * 10000.0};
+    const double farPlaneInNearPlanes = GENERATE(2.0, 100.0, 10000.0);
+    const double farPlane = nearPlane * farPlaneInNearPlanes;
+    const double middle = (nearPlane + farPlane) * 0.5;
+    const Camera camera{90.0, nearPlane, farPlane};
 
     const glm::dmat4 viewProjection = camera.projection(1.0) * Camera::view(GlobalTransform{glm::dmat4{1.0}});
-    const glm::dvec3 result = Projection::normalizedDeviceCoordinates(viewProjection, glm::dvec3{nearPlane * distanceInNearPlanes, 0.0, 0.0});
 
-    CHECK(std::abs(result.z - 1.0 / distanceInNearPlanes) < TOLERANCE);
+    CHECK(std::abs(Projection::normalizedDeviceCoordinates(viewProjection, glm::dvec3{nearPlane, 0.0, 0.0}).z - 1.0) < TOLERANCE);
+    CHECK(std::abs(Projection::normalizedDeviceCoordinates(viewProjection, glm::dvec3{middle, 0.0, 0.0}).z - nearPlane / (nearPlane + farPlane)) < TOLERANCE);
+    CHECK(std::abs(Projection::normalizedDeviceCoordinates(viewProjection, glm::dvec3{farPlane, 0.0, 0.0}).z) < TOLERANCE);
+    CHECK(Projection::normalizedDeviceCoordinates(viewProjection, glm::dvec3{farPlane * 2.0, 0.0, 0.0}).z < 0.0);
 }
 
 TEST_CASE("view follows the camera position and rotation and ignores its scale", "[Camera]")
@@ -182,7 +193,7 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "projection reports a field of view outsi
     const Camera camera{fov, 1.0, 1000.0};
 
     CHECK(camera.projection(1.0) == glm::dmat4{1.0});
-    CHECK(m_messageCount == 1u);
+    CHECK(m_messages.size() == 1u);
 }
 
 TEST_CASE_METHOD(DefaultLoggerFixture, "projection reports a near plane that is not positive and returns identity", "[Camera]")
@@ -191,7 +202,16 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "projection reports a near plane that is 
     const Camera camera{90.0, nearPlane, 1000.0};
 
     CHECK(camera.projection(1.0) == glm::dmat4{1.0});
-    CHECK(m_messageCount == 1u);
+    CHECK(m_messages.size() == 1u);
+}
+
+TEST_CASE_METHOD(DefaultLoggerFixture, "projection reports a far plane that is not finite and beyond the near plane and returns identity", "[Camera]")
+{
+    const double farPlane = GENERATE(-1.0, 0.5, 1.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN());
+    const Camera camera{90.0, 1.0, farPlane};
+
+    CHECK(camera.projection(1.0) == glm::dmat4{1.0});
+    CHECK(wasLogged("must be finite and beyond the near plane"));
 }
 
 TEST_CASE_METHOD(DefaultLoggerFixture, "projection reports an aspect ratio that is not positive and finite and returns identity", "[Camera]")
@@ -200,7 +220,7 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "projection reports an aspect ratio that 
     const Camera camera{90.0, 1.0, 1000.0};
 
     CHECK(camera.projection(aspectRatio) == glm::dmat4{1.0});
-    CHECK(m_messageCount == 1u);
+    CHECK(m_messages.size() == 1u);
 }
 
 TEST_CASE_METHOD(DefaultLoggerFixture, "projection accepts settings just inside the valid range", "[Camera]")
@@ -213,7 +233,7 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "projection accepts settings just inside 
 
     const glm::dmat4 result = camera.projection(aspectRatio);
 
-    CHECK(m_messageCount == 0u);
+    CHECK(m_messages.empty());
     CHECK(result != glm::dmat4{1.0});
     CHECK(std::isfinite(result[0][0]));
     CHECK(std::isfinite(result[1][1]));

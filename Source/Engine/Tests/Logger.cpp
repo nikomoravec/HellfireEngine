@@ -424,6 +424,23 @@ TEST_CASE("LogConsoleOutput writes ERROR and FATAL messages to stderr", "[Logger
     CHECK(console.standardError() == message.line() + "\n");
 }
 
+TEST_CASE("LogConsoleOutput flushes every line to stdout as it is written", "[Logger][LogConsoleOutput]")
+{
+    const TemporaryDirectory directory;
+    const auto path = directory.path() / "stdout.txt";
+    const LogMessage message{TEST_CATEGORY, LogLevel::INFO, FixedLocalTime::value(), "text"};
+    LogConsoleOutput output;
+    std::string writtenBeforeRedirectEnds;
+
+    {
+        const StreamRedirect redirect{stdout, path, fmt::file::WRONLY | fmt::file::CREATE | fmt::file::TRUNC};
+        output.write(message);
+        writtenBeforeRedirectEnds = TextFile::read(path);
+    }
+
+    CHECK(writtenBeforeRedirectEnds == message.line() + "\n");
+}
+
 TEST_CASE("LogConsoleOutput survives a stream that rejects writes", "[Logger][LogConsoleOutput]")
 {
     const auto [level, stream] = GENERATE(table<LogLevel, std::FILE*>({

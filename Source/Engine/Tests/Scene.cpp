@@ -122,15 +122,17 @@ private:
 class Call final
 {
 public:
-    Call(SystemUpdatePhase phase, double deltaTime, bool spaceDown) noexcept
+    Call(SystemUpdatePhase phase, double deltaTime, double timeScale, bool spaceDown) noexcept
         : m_phase(phase)
         , m_deltaTime(deltaTime)
+        , m_timeScale(timeScale)
         , m_spaceDown(spaceDown)
     {
     }
 
     SystemUpdatePhase m_phase;
     double m_deltaTime;
+    double m_timeScale;
     bool m_spaceDown;
 };
 
@@ -146,7 +148,7 @@ public:
 
     void tick(const Time& time, const Input& input, CommandBuffer&) noexcept override
     {
-        m_calls.emplace_back(Phase, time.deltaTime(), input.getKeyDown(Input::Key::SPACE));
+        m_calls.emplace_back(Phase, time.deltaTime(), time.scale(), input.getKeyDown(Input::Key::SPACE));
     }
 
 private:
@@ -334,17 +336,22 @@ TEST_CASE_METHOD(SceneFixture, "instantiate with a nil or used UUID reports it a
     CHECK(wasLogged("is already in use"));
 }
 
-TEST_CASE_METHOD(SceneFixture, "resolve passes an entt::entity through and reports an unknown UUID", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "resolve passes an entt::entity through and returns null for an unknown UUID without reporting it", "[Scene]")
 {
     const entt::entity entity = create(CHILD_TRANSFORM);
 
     CHECK(m_scene.resolve(entity) == entity);
     CHECK(m_scene.resolve(entt::entity{12345}) == entt::entity{12345});
-    CHECK(m_messages.empty());
-
     CHECK(m_scene.resolve(UUIDv4::generate()) == entt::null);
-    CHECK(m_messages.size() == 1u);
-    CHECK(wasLogged("No entity has UUID"));
+    CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(SceneFixture, "A default EntityReference resolves to null even when entities exist", "[Scene]")
+{
+    create(CHILD_TRANSFORM);
+
+    CHECK(m_scene.resolve(EntityReference{}) == entt::null);
+    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "destroy by entt::entity destroys the entity and reports one that no longer exists", "[Scene]")
@@ -663,6 +670,22 @@ TEST_CASE_METHOD(SceneFixture, "Fixed systems get the fixed clock and the other 
     CHECK(calls[3].m_deltaTime == 0.05);
 }
 
+TEST_CASE_METHOD(SceneFixture, "Fixed systems see the time scale of the scene", "[Scene]")
+{
+    std::vector<Call> calls;
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
+    m_scene.time().setScale(0.5);
+
+    update(100ms, Input{});
+
+    REQUIRE(calls.size() == 4u);
+    CHECK(calls[0].m_phase == SystemUpdatePhase::FIXED_UPDATE);
+    CHECK(calls[0].m_timeScale == 0.5);
+    CHECK(calls[3].m_phase == SystemUpdatePhase::UPDATE);
+    CHECK(calls[3].m_timeScale == 0.5);
+}
+
 TEST_CASE_METHOD(SceneFixture, "A paused scene runs no fixed steps but still runs UPDATE", "[Scene]")
 {
     std::vector<Call> calls;
@@ -722,6 +745,24 @@ TEST_CASE_METHOD(SceneFixture, "A key pressed while the scene is paused is not s
     REQUIRE(calls.empty());
     input.beginFrame();
     m_scene.time().unpause();
+
+    update(20ms, input);
+
+    REQUIRE(calls.size() == 1u);
+    CHECK_FALSE(calls[0].m_spaceDown);
+}
+
+TEST_CASE_METHOD(SceneFixture, "A key pressed while the time scale is zero is not seen pressed by the fixed step after the scale is restored", "[Scene]")
+{
+    std::vector<Call> calls;
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
+    Input input{};
+    input.pressKey(Input::Key::SPACE);
+    m_scene.time().setScale(0.0);
+    update(50ms, input);
+    REQUIRE(calls.empty());
+    input.beginFrame();
+    m_scene.time().setScale(1.0);
 
     update(20ms, input);
 
@@ -925,6 +966,60 @@ TEST_CASE_METHOD(SceneFixture, "restoreRemoved refuses an entity whose parent is
     CHECK(m_scene.isMarkedAsRemoved(child));
     CHECK(m_messages.size() == 1u);
     CHECK(wasLogged("while its parent is marked as removed"));
+}
+
+TEST_CASE_METHOD(SceneFixture, "Restoring a parent keeps a child that was marked on its own removed", "[Scene]")
+{
+    const entt::entity root = create(PARENT_TRANSFORM);
+    const entt::entity child = create(CHILD_TRANSFORM);
+    const entt::entity grandchild = create(CHILD_TRANSFORM);
+    const entt::entity sibling = create(CHILD_TRANSFORM);
+    m_scene.attach(child, root, AttachRule::KEEP_LOCAL);
+    m_scene.attach(grandchild, child, AttachRule::KEEP_LOCAL);
+    m_scene.attach(sibling, root, AttachRule::KEEP_LOCAL);
+    m_scene.markAsRemoved(child);
+    m_scene.markAsRemoved(root);
+
+    m_scene.restoreRemoved(root);
+
+    CHECK_FALSE(m_scene.isMarkedAsRemoved(root));
+    CHECK_FALSE(m_scene.isMarkedAsRemoved(sibling));
+    CHECK(m_scene.isMarkedAsRemoved(child));
+    CHECK(m_scene.isMarkedAsRemoved(grandchild));
+
+    m_scene.restoreRemoved(child);
+
+    CHECK_FALSE(m_scene.isMarkedAsRemoved(child));
+    CHECK_FALSE(m_scene.isMarkedAsRemoved(grandchild));
+    CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(SceneFixture, "An entity marked twice is brought back by one restoreRemoved", "[Scene]")
+{
+    const entt::entity root = create(PARENT_TRANSFORM);
+    const entt::entity child = create(CHILD_TRANSFORM);
+    m_scene.attach(child, root, AttachRule::KEEP_LOCAL);
+    m_scene.markAsRemoved(root);
+    m_scene.markAsRemoved(root);
+
+    m_scene.restoreRemoved(root);
+
+    CHECK_FALSE(m_scene.isMarkedAsRemoved(root));
+    CHECK_FALSE(m_scene.isMarkedAsRemoved(child));
+    CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(SceneFixture, "restoreRemoved reports an entity that is not marked and leaves its marked child alone", "[Scene]")
+{
+    const entt::entity root = create(PARENT_TRANSFORM);
+    const entt::entity child = create(CHILD_TRANSFORM);
+    m_scene.attach(child, root, AttachRule::KEEP_LOCAL);
+    m_scene.markAsRemoved(child);
+
+    m_scene.restoreRemoved(root);
+
+    CHECK(m_scene.isMarkedAsRemoved(child));
+    CHECK(wasLogged("is not marked as removed"));
 }
 
 TEST_CASE_METHOD(SceneFixture, "markAsRemoved and restoreRemoved report an entity that no longer exists", "[Scene]")

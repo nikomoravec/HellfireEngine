@@ -95,15 +95,12 @@ void Scene::markAsRemoved(entt::entity handle) noexcept
 
 void Scene::markAsRemovedHierarchy(entt::entity handle, uint32_t epoch) noexcept
 {
-    if (!isMarkedAsRemoved(handle))
-    {
-        m_registry.emplace<RemovedEntityTag>(handle, epoch);
-    }
-
-    for (entt::entity child = m_registry.get<Components::Hierarchy>(handle).firstChild(); child != entt::null; child = m_registry.get<Components::Hierarchy>(child).nextSibling())
-    {
-        markAsRemovedHierarchy(child, epoch);
-    }
+    forEachInSubtree(handle, [this, epoch](entt::entity entity) {
+        if (!isMarkedAsRemoved(entity))
+        {
+            m_registry.emplace<RemovedEntityTag>(entity, epoch);
+        }
+    });
 }
 
 bool Scene::isMarkedAsRemoved(entt::entity handle) const noexcept
@@ -126,16 +123,13 @@ void Scene::restoreRemoved(entt::entity handle) noexcept
 
 void Scene::restoreRemovedHierarchy(entt::entity handle, uint32_t epoch) noexcept
 {
-    const RemovedEntityTag* tag = m_registry.try_get<RemovedEntityTag>(handle);
-    if (tag != nullptr && tag->epoch() == epoch)
-    {
-        m_registry.remove<RemovedEntityTag>(handle);
-    }
-
-    for (entt::entity child = m_registry.get<Components::Hierarchy>(handle).firstChild(); child != entt::null; child = m_registry.get<Components::Hierarchy>(child).nextSibling())
-    {
-        restoreRemovedHierarchy(child, epoch);
-    }
+    forEachInSubtree(handle, [this, epoch](entt::entity entity) {
+        const RemovedEntityTag* tag = m_registry.try_get<RemovedEntityTag>(entity);
+        if (tag != nullptr && tag->epoch() == epoch)
+        {
+            m_registry.remove<RemovedEntityTag>(entity);
+        }
+    });
 }
 #endif
 
@@ -212,16 +206,23 @@ void Scene::destroy(entt::entity handle) noexcept
 
 void Scene::destroyHierarchy(entt::entity handle) noexcept
 {
-    entt::entity child = m_registry.get<Components::Hierarchy>(handle).firstChild();
+    forEachInSubtree(handle, [this](entt::entity entity) {
+        m_entitiesByUUID.erase(m_registry.get<Components::EntityUUID>(entity).value());
+        m_registry.destroy(entity);
+    });
+}
+
+entt::entity Scene::firstLeaf(entt::entity handle) const noexcept
+{
+    entt::entity leaf = handle;
+    entt::entity child = m_registry.get<Components::Hierarchy>(leaf).firstChild();
     while (child != entt::null)
     {
-        const entt::entity next = m_registry.get<Components::Hierarchy>(child).nextSibling();
-        destroyHierarchy(child);
-        child = next;
+        leaf = child;
+        child = m_registry.get<Components::Hierarchy>(leaf).firstChild();
     }
 
-    m_entitiesByUUID.erase(m_registry.get<Components::EntityUUID>(handle).value());
-    m_registry.destroy(handle);
+    return leaf;
 }
 
 void Scene::attach(entt::entity handle, entt::entity parentHandle, AttachRule rule) noexcept

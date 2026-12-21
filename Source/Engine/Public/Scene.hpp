@@ -155,6 +155,28 @@ private:
 
     void destroyHierarchy(entt::entity handle) noexcept;
 
+    entt::entity firstLeaf(entt::entity handle) const noexcept;
+
+    template<std::invocable<entt::entity> Callback>
+    void forEachInSubtree(entt::entity root, Callback&& callback) noexcept
+    {
+        entt::entity entity = firstLeaf(root);
+        while (entity != root)
+        {
+            const Components::Hierarchy& hierarchy = m_registry.get<Components::Hierarchy>(entity);
+            entt::entity following = hierarchy.parent();
+            if (hierarchy.nextSibling() != entt::null)
+            {
+                following = firstLeaf(hierarchy.nextSibling());
+            }
+
+            callback(entity);
+            entity = following;
+        }
+
+        callback(root);
+    }
+
 #if defined(HELLFIRE_EDITOR)
     void markAsRemovedHierarchy(entt::entity handle, uint32_t epoch) noexcept;
     void restoreRemovedHierarchy(entt::entity handle, uint32_t epoch) noexcept;

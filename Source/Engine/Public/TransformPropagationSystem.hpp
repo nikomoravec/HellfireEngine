@@ -29,28 +29,68 @@ public:
         this->template forEachInRange<const Components::Hierarchy>(first, last, [this, &components](entt::entity entity, const Components::Hierarchy& hierarchy) {
             if (hierarchy.parent() == entt::null)
             {
-                propagate(components, entity, glm::dmat4{1.0}, false);
+                propagate(components, entity);
             }
         });
     }
 
 private:
-    void propagate(const auto& components, entt::entity entity, const glm::dmat4& parentMatrix, bool parentChanged) noexcept
+    void propagate(const auto& components, entt::entity root) noexcept
     {
-        const Components::Transform& transform = components.template get<const Components::Transform>(entity);
-        Components::GlobalTransform& globalTransform = components.template get<Components::GlobalTransform>(entity);
-
-        const bool changed = parentChanged || globalTransform.m_sourceVersion != transform.version();
-        if (changed)
+        entt::entity entity = root;
+        entt::entity changedAncestor = entt::null;
+        while (true)
         {
-            globalTransform.m_matrix = parentMatrix * transform.model();
-            globalTransform.m_sourceVersion = transform.version();
-            globalTransform.m_version++;
-        }
+            const Components::Hierarchy* hierarchy = &components.template get<const Components::Hierarchy>(entity);
+            const Components::Transform& transform = components.template get<const Components::Transform>(entity);
+            Components::GlobalTransform& globalTransform = components.template get<Components::GlobalTransform>(entity);
 
-        for (entt::entity child = components.template get<const Components::Hierarchy>(entity).firstChild(); child != entt::null; child = components.template get<const Components::Hierarchy>(child).nextSibling())
-        {
-            propagate(components, child, globalTransform.m_matrix, changed);
+            if (changedAncestor != entt::null || globalTransform.m_sourceVersion != transform.version())
+            {
+                glm::dmat4 parentMatrix{1.0};
+                if (entity != root)
+                {
+                    parentMatrix = components.template get<Components::GlobalTransform>(hierarchy->parent()).m_matrix;
+                }
+
+                globalTransform.m_matrix = parentMatrix * transform.model();
+                globalTransform.m_sourceVersion = transform.version();
+                globalTransform.m_version++;
+
+                if (changedAncestor == entt::null)
+                {
+                    changedAncestor = entity;
+                }
+            }
+
+            if (hierarchy->firstChild() != entt::null)
+            {
+                entity = hierarchy->firstChild();
+                continue;
+            }
+
+            while (entity != root && hierarchy->nextSibling() == entt::null)
+            {
+                if (entity == changedAncestor)
+                {
+                    changedAncestor = entt::null;
+                }
+
+                entity = hierarchy->parent();
+                hierarchy = &components.template get<const Components::Hierarchy>(entity);
+            }
+
+            if (entity == changedAncestor)
+            {
+                changedAncestor = entt::null;
+            }
+
+            if (entity == root)
+            {
+                return;
+            }
+
+            entity = hierarchy->nextSibling();
         }
     }
 };

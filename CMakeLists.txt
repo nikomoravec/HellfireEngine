@@ -33,6 +33,10 @@ target_compile_definitions(glm INTERFACE
     GLM_FORCE_EXPLICIT_CTOR
 )
 
+target_compile_definitions(EnTT INTERFACE
+    ENTT_ID_TYPE=std::uint64_t
+)
+
 if (HELLFIRE_BUILD_TESTS)
     enable_testing()
 

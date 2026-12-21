@@ -364,11 +364,12 @@ void Scene::update(std::chrono::nanoseconds unscaledDeltaTime, const Input& inpu
 
     m_time.advance(unscaledDeltaTime);
     m_fixedInput.accumulate(input);
-    if (m_time.isPaused())
+    if (m_time.isPaused() || m_time.scale() == 0.0)
     {
         m_fixedInput.beginFrame();
     }
 
+    m_fixedTime.setScale(m_time.scale());
     const uint32_t fixedSteps = m_time.takeFixedSteps();
     for (uint32_t step = 0; step < fixedSteps; step++)
     {

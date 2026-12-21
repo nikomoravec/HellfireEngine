@@ -153,7 +153,10 @@ entt::entity Scene::resolve(const EntityReference& entity) const noexcept
     }
 
     const auto it = m_entitiesByUUID.find(*uuid);
-    HELLFIRE_VERIFY_RETURN_VALUE(it != m_entitiesByUUID.end(), entt::null, "No entity has UUID '{}'", *uuid);
+    if (it == m_entitiesByUUID.end())
+    {
+        return entt::null;
+    }
 
     return it->second;
 }

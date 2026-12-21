@@ -162,6 +162,17 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "forward reports a degenerate X axis and 
     CHECK(m_messageCount == 1u);
 }
 
+TEST_CASE_METHOD(DefaultLoggerFixture, "forward accepts a collapsed Y or Z axis", "[GlobalTransform]")
+{
+    const glm::dvec3 scale = GENERATE(glm::dvec3{1.0, 1.0, 0.0}, glm::dvec3{2.0, 3.0, 0.0}, glm::dvec3{1.0, 0.0, 1.0}, glm::dvec3{1.0, 0.0, 0.0});
+    const Transform transform{POSITION, ROTATOR, scale};
+
+    const glm::dvec3 forward = GlobalTransform{transform.model()}.forward();
+
+    CHECK(m_messageCount == 0u);
+    CHECK(glm::distance(forward, transform.forward()) < TOLERANCE);
+}
+
 TEST_CASE_METHOD(DefaultLoggerFixture, "rotation accepts a collapsed Y axis and a tiny scale above the degenerate limit", "[GlobalTransform]")
 {
     const glm::dvec3 scale = GENERATE(glm::dvec3{1.0, 0.0, 1.0}, glm::dvec3{1e-6, 2.0, 3.0}, glm::dvec3{1.0, 2.0, 1e-6});

@@ -17,7 +17,11 @@ glm::dquat GlobalTransform::rotation() const noexcept
 
 glm::dvec3 GlobalTransform::forward() const noexcept
 {
-    return orientation() * Transform::WORLD_FORWARD;
+    const glm::dvec3 axisX{m_matrix[0]};
+    const double axisXLength = glm::length(axisX);
+    HELLFIRE_VERIFY_RETURN_VALUE(axisXLength > Transform::MINIMUM_AXIS_LENGTH, Transform::WORLD_FORWARD, "Matrix has a degenerate X axis, length {}", axisXLength);
+
+    return axisX / axisXLength;
 }
 
 glm::dmat3 GlobalTransform::orientation() const noexcept

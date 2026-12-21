@@ -21,7 +21,9 @@ constinit std::atomic<Logger*> g_defaultLogger{nullptr};
 
 std::string LogMessage::line() const
 {
-    const auto localTime = std::chrono::current_zone()->to_local(std::chrono::floor<std::chrono::milliseconds>(m_time));
+    static const std::chrono::time_zone* const localZone = std::chrono::current_zone();
+
+    const auto localTime = localZone->to_local(std::chrono::floor<std::chrono::milliseconds>(m_time));
     const auto threadId = std::this_thread::get_id();
 
     return fmt::format("[thread:{}][{:%H:%M:%S}][{}][{}]: {}", threadId, localTime, m_level, m_category.name().c_str(), m_text);

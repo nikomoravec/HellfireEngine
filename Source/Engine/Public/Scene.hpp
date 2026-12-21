@@ -153,8 +153,6 @@ private:
 
     entt::entity createEntityHandle(const UUIDv4& uuid, const Components::Transform& transform);
 
-    void destroyHierarchy(entt::entity handle) noexcept;
-
     entt::entity firstLeaf(entt::entity handle) const noexcept;
 
     template<std::invocable<entt::entity> Callback>
@@ -176,11 +174,6 @@ private:
 
         callback(root);
     }
-
-#if defined(HELLFIRE_EDITOR)
-    void markAsRemovedHierarchy(entt::entity handle, uint32_t epoch) noexcept;
-    void restoreRemovedHierarchy(entt::entity handle, uint32_t epoch) noexcept;
-#endif
 
     void link(entt::entity handle, entt::entity parentHandle, entt::entity nextSiblingHandle) noexcept;
     void unlink(entt::entity handle) noexcept;

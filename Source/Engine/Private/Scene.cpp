@@ -90,15 +90,10 @@ void Scene::markAsRemoved(entt::entity handle) noexcept
     HELLFIRE_VERIFY_RETURN_VOID(isValid(handle), "Cannot mark an entity that no longer exists as removed");
 
     m_removalEpoch++;
-    markAsRemovedHierarchy(handle, m_removalEpoch);
-}
-
-void Scene::markAsRemovedHierarchy(entt::entity handle, uint32_t epoch) noexcept
-{
-    forEachInSubtree(handle, [this, epoch](entt::entity entity) {
+    forEachInSubtree(handle, [this](entt::entity entity) {
         if (!isMarkedAsRemoved(entity))
         {
-            m_registry.emplace<RemovedEntityTag>(entity, epoch);
+            m_registry.emplace<RemovedEntityTag>(entity, m_removalEpoch);
         }
     });
 }
@@ -118,14 +113,10 @@ void Scene::restoreRemoved(entt::entity handle) noexcept
     const entt::entity parent = m_registry.get<Components::Hierarchy>(handle).parent();
     HELLFIRE_VERIFY_RETURN_VOID(parent == entt::null || !isMarkedAsRemoved(parent), "Cannot restore entity '{}' while its parent is marked as removed", m_registry.get<Components::EntityUUID>(handle).value());
 
-    restoreRemovedHierarchy(handle, tag->epoch());
-}
-
-void Scene::restoreRemovedHierarchy(entt::entity handle, uint32_t epoch) noexcept
-{
+    const uint32_t epoch = tag->epoch();
     forEachInSubtree(handle, [this, epoch](entt::entity entity) {
-        const RemovedEntityTag* tag = m_registry.try_get<RemovedEntityTag>(entity);
-        if (tag != nullptr && tag->epoch() == epoch)
+        const RemovedEntityTag* entityTag = m_registry.try_get<RemovedEntityTag>(entity);
+        if (entityTag != nullptr && entityTag->epoch() == epoch)
         {
             m_registry.remove<RemovedEntityTag>(entity);
         }
@@ -201,11 +192,6 @@ void Scene::destroy(entt::entity handle) noexcept
     HELLFIRE_VERIFY_RETURN_VOID(isValid(handle), "Cannot destroy an entity that no longer exists");
 
     unlink(handle);
-    destroyHierarchy(handle);
-}
-
-void Scene::destroyHierarchy(entt::entity handle) noexcept
-{
     forEachInSubtree(handle, [this](entt::entity entity) {
         m_entitiesByUUID.erase(m_registry.get<Components::EntityUUID>(entity).value());
         m_registry.destroy(entity);

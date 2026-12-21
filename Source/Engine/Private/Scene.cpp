@@ -146,13 +146,17 @@ bool Scene::isValid(entt::entity entity) const noexcept
 
 entt::entity Scene::resolve(const EntityReference& entity) const noexcept
 {
-    const UUIDv4* uuid = std::get_if<UUIDv4>(&entity);
-    if (uuid == nullptr)
+    switch (entity.kind())
     {
-        return std::get<entt::entity>(entity);
+    case EntityReference::Kind::EMPTY:
+        return entt::null;
+    case EntityReference::Kind::ENTITY:
+        return entity.entity();
+    case EntityReference::Kind::UUID:
+        break;
     }
 
-    const auto it = m_entitiesByUUID.find(*uuid);
+    const auto it = m_entitiesByUUID.find(entity.uuid());
     if (it == m_entitiesByUUID.end())
     {
         return entt::null;

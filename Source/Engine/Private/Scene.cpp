@@ -17,10 +17,15 @@ Scene::Scene() noexcept
     , m_entitiesByUUID()
     , m_uuidGenerator(UUIDv4::createGenerator())
     , m_roots()
+    , m_systems()
+    , m_graph()
     , m_time()
     , m_fixedTime()
     , m_fixedInput()
     , m_commandBuffers()
+#if defined(HELLFIRE_EDITOR)
+    , m_removalEpoch(0)
+#endif
 #if defined(HELLFIRE_DEBUG)
     , m_ownerThread(std::this_thread::get_id())
     , m_runningPhase(false)
@@ -84,11 +89,20 @@ void Scene::markAsRemoved(entt::entity handle) noexcept
 
     HELLFIRE_VERIFY_RETURN_VOID(isValid(handle), "Cannot mark an entity that no longer exists as removed");
 
-    m_registry.emplace_or_replace<RemovedEntityTag>(handle);
+    m_removalEpoch++;
+    markAsRemovedHierarchy(handle, m_removalEpoch);
+}
+
+void Scene::markAsRemovedHierarchy(entt::entity handle, uint32_t epoch) noexcept
+{
+    if (!isMarkedAsRemoved(handle))
+    {
+        m_registry.emplace<RemovedEntityTag>(handle, epoch);
+    }
 
     for (entt::entity child = m_registry.get<Components::Hierarchy>(handle).firstChild(); child != entt::null; child = m_registry.get<Components::Hierarchy>(child).nextSibling())
     {
-        markAsRemoved(child);
+        markAsRemovedHierarchy(child, epoch);
     }
 }
 
@@ -102,14 +116,25 @@ void Scene::restoreRemoved(entt::entity handle) noexcept
     verifyStructuralAccess();
 
     HELLFIRE_VERIFY_RETURN_VOID(isValid(handle), "Cannot restore an entity that no longer exists");
+    const RemovedEntityTag* tag = m_registry.try_get<RemovedEntityTag>(handle);
+    HELLFIRE_VERIFY_RETURN_VOID(tag != nullptr, "Cannot restore entity '{}' that is not marked as removed", m_registry.get<Components::EntityUUID>(handle).value());
     const entt::entity parent = m_registry.get<Components::Hierarchy>(handle).parent();
     HELLFIRE_VERIFY_RETURN_VOID(parent == entt::null || !isMarkedAsRemoved(parent), "Cannot restore entity '{}' while its parent is marked as removed", m_registry.get<Components::EntityUUID>(handle).value());
 
-    m_registry.remove<RemovedEntityTag>(handle);
+    restoreRemovedHierarchy(handle, tag->epoch());
+}
+
+void Scene::restoreRemovedHierarchy(entt::entity handle, uint32_t epoch) noexcept
+{
+    const RemovedEntityTag* tag = m_registry.try_get<RemovedEntityTag>(handle);
+    if (tag != nullptr && tag->epoch() == epoch)
+    {
+        m_registry.remove<RemovedEntityTag>(handle);
+    }
 
     for (entt::entity child = m_registry.get<Components::Hierarchy>(handle).firstChild(); child != entt::null; child = m_registry.get<Components::Hierarchy>(child).nextSibling())
     {
-        restoreRemoved(child);
+        restoreRemovedHierarchy(child, epoch);
     }
 }
 #endif

@@ -25,6 +25,7 @@
 #include "glm/ext/vector_double3.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <source_location>
 #include <thread>
@@ -43,8 +44,21 @@ class Scene final : NoCopyNoMove
     friend class System;
 
 #if defined(HELLFIRE_EDITOR)
-    struct RemovedEntityTag final
+    class RemovedEntityTag final
     {
+    public:
+        constexpr explicit RemovedEntityTag(uint32_t epoch) noexcept
+            : m_epoch(epoch)
+        {
+        }
+
+        [[nodiscard]] constexpr uint32_t epoch() const noexcept
+        {
+            return m_epoch;
+        }
+
+    private:
+        uint32_t m_epoch;
     };
 #endif
 
@@ -141,6 +155,11 @@ private:
 
     void destroyHierarchy(entt::entity handle) noexcept;
 
+#if defined(HELLFIRE_EDITOR)
+    void markAsRemovedHierarchy(entt::entity handle, uint32_t epoch) noexcept;
+    void restoreRemovedHierarchy(entt::entity handle, uint32_t epoch) noexcept;
+#endif
+
     void link(entt::entity handle, entt::entity parentHandle, entt::entity nextSiblingHandle) noexcept;
     void unlink(entt::entity handle) noexcept;
 
@@ -157,6 +176,10 @@ private:
     Time m_fixedTime;
     Input m_fixedInput;
     SceneCommandBuffersExecutor m_commandBuffers;
+
+#if defined(HELLFIRE_EDITOR)
+    uint32_t m_removalEpoch;
+#endif
 
 #if defined(HELLFIRE_DEBUG)
     std::thread::id m_ownerThread;

@@ -129,6 +129,7 @@ private:
         static_assert(std::is_final_v<Derived>, "A system must be final so its type alone identifies it");
         static_assert((!std::same_as<Components, ::Hellfire::Engine::Components::Hierarchy> && ...), "Hierarchy component is changed only by Scene, declare const Hierarchy");
         static_assert((!std::same_as<Components, ::Hellfire::Engine::Components::EntityUUID> && ...), "EntityUUID component is changed only by Scene, declare const EntityUUID");
+        static_assert((!std::same_as<Components, ::Hellfire::Engine::Components::GlobalTransform> && ...) || std::same_as<Derived, TransformPropagationSystem<Phase>>, "GlobalTransform component is changed only by TransformPropagationSystem, declare const GlobalTransform");
         static_assert(std::is_same_v<decltype(&Derived::workSize), decltype(&SystemBase::workSize)> == std::is_same_v<decltype(&Derived::tickRange), decltype(&SystemBase::tickRange)>, "Override workSize and tickRange together");
         static_assert(std::is_same_v<decltype(&Derived::tick), decltype(&SystemBase::tick)> != std::is_same_v<decltype(&Derived::tickRange), decltype(&SystemBase::tickRange)>, "Override either tick or the workSize and tickRange pair");
     }

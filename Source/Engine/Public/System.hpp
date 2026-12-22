@@ -40,6 +40,18 @@ protected:
 #endif
     }
 
+    [[nodiscard]] bool isValid(entt::entity entity) const noexcept
+    {
+#if defined(HELLFIRE_EDITOR)
+        if (m_scene->isMarkedAsRemoved(entity))
+        {
+            return false;
+        }
+#endif
+
+        return m_scene->isValid(entity);
+    }
+
     template<AccessibleBySystem<Components...> Type>
     [[nodiscard]] Type* getComponent(entt::entity entity) noexcept
     {

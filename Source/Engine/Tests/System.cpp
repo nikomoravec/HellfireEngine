@@ -158,6 +158,11 @@ public:
         return getComponent<const Components::Transform>(entity);
     }
 
+    [[nodiscard]] bool seesAsValid(entt::entity entity) const noexcept
+    {
+        return isValid(entity);
+    }
+
     const std::vector<glm::dvec3>& viewedPositions() const noexcept
     {
         return m_viewedPositions;
@@ -586,6 +591,19 @@ TEST_CASE_METHOD(SystemFixture, "A system looks up a declared component of any e
     CHECK(system->transformOf(entt::null) == nullptr);
 }
 
+TEST_CASE_METHOD(SystemFixture, "A system sees a live entity as valid and null or a destroyed one as not valid", "[System]")
+{
+    const entt::entity entity = m_scene.instantiate(Components::Transform{});
+    const auto system = SystemBase::create<TransformReadingSystem>(m_scene);
+
+    CHECK(system->seesAsValid(entity));
+    CHECK_FALSE(system->seesAsValid(entt::null));
+
+    m_scene.destroy(entity);
+
+    CHECK_FALSE(system->seesAsValid(entity));
+}
+
 class ScoreFixture : public SystemFixture
 {
 public:
@@ -745,6 +763,20 @@ TEST_CASE_METHOD(SystemFixture, "A system gets null for a component of an entity
     m_scene.restoreRemoved(entity);
 
     CHECK(system->transformOf(entity) == m_scene.getComponent<const Components::Transform>(entity));
+}
+
+TEST_CASE_METHOD(SystemFixture, "A system sees an entity marked as removed as not valid until it is restored", "[System]")
+{
+    const entt::entity entity = m_scene.instantiate(Components::Transform{});
+    const auto system = SystemBase::create<TransformReadingSystem>(m_scene);
+    m_scene.markAsRemoved(entity);
+
+    CHECK_FALSE(system->seesAsValid(entity));
+    CHECK(m_scene.isValid(entity));
+
+    m_scene.restoreRemoved(entity);
+
+    CHECK(system->seesAsValid(entity));
 }
 
 TEST_CASE_METHOD(ScoreFixture, "forEachInRange skips entities marked as removed", "[System]")

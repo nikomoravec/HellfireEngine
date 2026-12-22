@@ -43,6 +43,13 @@ protected:
     template<AccessibleBySystem<Components...> Type>
     [[nodiscard]] Type* getComponent(entt::entity entity) noexcept
     {
+#if defined(HELLFIRE_EDITOR)
+        if (m_scene->isMarkedAsRemoved(entity))
+        {
+            return nullptr;
+        }
+#endif
+
         return m_scene->m_registry.try_get<Type>(entity);
     }
 

@@ -667,6 +667,19 @@ TEST_CASE_METHOD(SystemFixture, "A view does not see entities marked as removed"
     CHECK(system->viewedPositions() == std::vector<glm::dvec3>{glm::dvec3{1.0, 2.0, 3.0}});
 }
 
+TEST_CASE_METHOD(SystemFixture, "A system gets null for a component of an entity marked as removed until it is restored", "[System]")
+{
+    const entt::entity entity = m_scene.instantiate(Components::Transform{});
+    const auto system = SystemBase::create<TransformReadingSystem>(m_scene);
+    m_scene.markAsRemoved(entity);
+
+    CHECK(system->transformOf(entity) == nullptr);
+
+    m_scene.restoreRemoved(entity);
+
+    CHECK(system->transformOf(entity) == m_scene.getComponent<const Components::Transform>(entity));
+}
+
 TEST_CASE_METHOD(ScoreFixture, "forEachInRange skips entities marked as removed", "[System]")
 {
     m_scene.markAsRemoved(m_entities[1]);
@@ -676,7 +689,7 @@ TEST_CASE_METHOD(ScoreFixture, "forEachInRange skips entities marked as removed"
 
     CHECK_THAT(scores, Catch::Matchers::UnorderedEquals(std::vector<entt::entity>{m_entities[0], m_entities[2], m_entities[3], m_entities[4]}));
     CHECK(bonuses == std::vector<entt::entity>{m_entities[3]});
-    CHECK(m_system->bonusOf(m_entities[1]) == BONUS);
+    CHECK(m_scene.getComponent<const BonusComponent>(m_entities[1])->value() == BONUS);
 }
 #endif
 } // namespace Hellfire::Engine::SystemTests

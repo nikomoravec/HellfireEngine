@@ -42,6 +42,20 @@ class alignas(CACHE_LINE_SIZE) CommandBuffer final : public NoCopyNoMove
         {
         }
 
+        void apply(Scene& scene) const noexcept
+        {
+            m_apply(scene, m_payload);
+        }
+
+        void destroy() const noexcept
+        {
+            if (m_destroy != nullptr)
+            {
+                m_destroy(m_payload);
+            }
+        }
+
+    private:
         ApplyFunction m_apply;
         DestroyFunction m_destroy;
         std::byte* m_payload;
@@ -57,6 +71,22 @@ class alignas(CACHE_LINE_SIZE) CommandBuffer final : public NoCopyNoMove
         {
         }
 
+        [[nodiscard]] uint32_t node() const noexcept
+        {
+            return m_node;
+        }
+
+        [[nodiscard]] uint32_t rangeStart() const noexcept
+        {
+            return m_rangeStart;
+        }
+
+        [[nodiscard]] size_t firstRecord() const noexcept
+        {
+            return m_firstRecord;
+        }
+
+    private:
         uint32_t m_node;
         uint32_t m_rangeStart;
         size_t m_firstRecord;

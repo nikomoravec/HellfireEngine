@@ -33,7 +33,7 @@ void SceneCommandBuffersExecutor::apply(Scene& scene) noexcept
     {
         for (size_t index = 0; index < buffer.m_segments.size(); index++)
         {
-            if (buffer.segmentEnd(index) > buffer.m_segments[index].m_firstRecord)
+            if (buffer.segmentEnd(index) > buffer.m_segments[index].firstRecord())
             {
                 m_order.emplace_back(&buffer, index);
             }
@@ -42,16 +42,15 @@ void SceneCommandBuffersExecutor::apply(Scene& scene) noexcept
 
     std::ranges::stable_sort(m_order, {}, [](const std::pair<CommandBuffer*, size_t>& entry) {
         const CommandBuffer::Segment& segment = entry.first->m_segments[entry.second];
-        return std::pair{segment.m_node, segment.m_rangeStart};
+        return std::pair{segment.node(), segment.rangeStart()};
     });
 
     for (const auto& [buffer, segmentIndex] : m_order)
     {
         const size_t last = buffer->segmentEnd(segmentIndex);
-        for (size_t index = buffer->m_segments[segmentIndex].m_firstRecord; index < last; index++)
+        for (size_t index = buffer->m_segments[segmentIndex].firstRecord(); index < last; index++)
         {
-            const CommandBuffer::Record& record = buffer->m_records[index];
-            record.m_apply(scene, record.m_payload);
+            buffer->m_records[index].apply(scene);
         }
     }
 

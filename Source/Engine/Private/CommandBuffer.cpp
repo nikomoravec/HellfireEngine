@@ -53,7 +53,7 @@ size_t CommandBuffer::segmentEnd(size_t segmentIndex) const noexcept
 {
     if (segmentIndex + 1 < m_segments.size())
     {
-        return m_segments[segmentIndex + 1].m_firstRecord;
+        return m_segments[segmentIndex + 1].firstRecord();
     }
 
     return m_records.size();
@@ -63,10 +63,7 @@ void CommandBuffer::clear() noexcept
 {
     for (const Record& record : m_records)
     {
-        if (record.m_destroy != nullptr)
-        {
-            record.m_destroy(record.m_payload);
-        }
+        record.destroy();
     }
 
     m_records.clear();

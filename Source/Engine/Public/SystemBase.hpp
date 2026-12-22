@@ -45,6 +45,7 @@ public:
 
     virtual void tick(const Time& time, const Input& input, CommandBuffer& commands) noexcept;
     [[nodiscard]] virtual uint32_t workSize() const noexcept;
+    [[nodiscard]] virtual uint32_t minimumRangeSize() const noexcept;
     virtual void tickRange(const Time& time, const Input& input, CommandBuffer& commands, uint32_t first, uint32_t last) noexcept;
 
 protected:

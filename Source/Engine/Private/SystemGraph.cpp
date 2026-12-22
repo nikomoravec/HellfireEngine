@@ -62,6 +62,7 @@ public:
 
         // enkiTS completes an empty set without calling ExecuteRange and still releases its dependents
         m_SetSize = m_system->workSize();
+        m_MinRange = std::max(m_system->minimumRangeSize(), 1u);
     }
 
     void dependOn(std::span<enki::Dependency> dependencies, std::span<const Node* const> parents) noexcept

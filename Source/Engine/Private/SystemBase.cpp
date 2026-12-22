@@ -27,6 +27,11 @@ uint32_t SystemBase::workSize() const noexcept
     return 1;
 }
 
+uint32_t SystemBase::minimumRangeSize() const noexcept
+{
+    return 1;
+}
+
 void SystemBase::tickRange(const Time& time, const Input& input, CommandBuffer& commands, uint32_t first, uint32_t last) noexcept
 {
     HELLFIRE_VERIFY_RETURN_VOID(first == 0 && last == workSize(), "Range [{}, {}) is not the whole work of system {}", first, last, type());

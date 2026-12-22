@@ -47,6 +47,7 @@ constexpr Components::Transform PARENT_TRANSFORM{glm::dvec3{10.0, -5.0, 2.0}, Ma
 constexpr Components::Transform OTHER_PARENT_TRANSFORM{glm::dvec3{-3.0, 7.0, 1.0}, Math::Rotator{-20.0, 10.0, 90.0}, glm::dvec3{0.5}};
 constexpr Components::Transform CHILD_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{5.0, -15.0, 25.0}, glm::dvec3{1.0, 2.0, 3.0}};
 constexpr Components::Transform FLAT_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{5.0, -15.0, 25.0}, glm::dvec3{1.0, 2.0, 0.0}};
+constexpr Components::Transform WOUND_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{100.0, 720.0, 30.0}, glm::dvec3{1.0, 2.0, 3.0}};
 
 class Matrix final : public StaticOnly
 {
@@ -616,6 +617,34 @@ TEST_CASE_METHOD(SceneFixture, "detach with KEEP_LOCAL makes a root whose world 
 
     CHECK(transformOf(child) == CHILD_TRANSFORM);
     CHECK(Matrix::distance(worldOf(child), CHILD_TRANSFORM.model()) < TOLERANCE);
+}
+
+TEST_CASE_METHOD(SceneFixture, "attach with KEEP_WORLD to the current parent moves the entity to the end and leaves its Transform untouched", "[Scene]")
+{
+    const entt::entity parent = create(PARENT_TRANSFORM);
+    const entt::entity child = create(WOUND_TRANSFORM);
+    const entt::entity sibling = create(CHILD_TRANSFORM);
+    m_scene.attach(child, parent, AttachRule::KEEP_LOCAL);
+    m_scene.attach(sibling, parent, AttachRule::KEEP_LOCAL);
+
+    m_scene.attach(child, parent, AttachRule::KEEP_WORLD);
+
+    CHECK(transformOf(child) == WOUND_TRANSFORM);
+    CHECK(hierarchyOf(child).parent() == parent);
+    CHECK(hierarchyOf(parent).firstChild() == sibling);
+    CHECK(hierarchyOf(parent).lastChild() == child);
+}
+
+TEST_CASE_METHOD(SceneFixture, "attach to null and detach with KEEP_WORLD leave the Transform of a root untouched", "[Scene]")
+{
+    const entt::entity root = create(WOUND_TRANSFORM);
+
+    m_scene.detach(root, AttachRule::KEEP_WORLD);
+    CHECK(transformOf(root) == WOUND_TRANSFORM);
+
+    m_scene.attach(root, entt::null, AttachRule::KEEP_WORLD);
+    CHECK(transformOf(root) == WOUND_TRANSFORM);
+    CHECK(hierarchyOf(root).parent() == entt::null);
 }
 
 TEST_CASE_METHOD(SceneFixture, "detach reports an entity that no longer exists", "[Scene]")

@@ -228,7 +228,7 @@ void Scene::attach(entt::entity handle, entt::entity parentHandle, AttachRule ru
         HELLFIRE_VERIFY_RETURN_VOID(ancestor != handle, "Attaching entity '{}' would make it its own ancestor", m_registry.get<Components::EntityUUID>(handle).value());
     }
 
-    if (rule == AttachRule::KEEP_WORLD)
+    if (rule == AttachRule::KEEP_WORLD && parentHandle != m_registry.get<Components::Hierarchy>(handle).parent())
     {
         const glm::dmat4 localMatrix = glm::inverse(computeGlobalMatrix(parentHandle)) * computeGlobalMatrix(handle);
         const auto localTransform = Components::Transform::fromMatrix(localMatrix);
@@ -247,7 +247,7 @@ void Scene::detach(entt::entity handle, AttachRule rule) noexcept
 
     HELLFIRE_VERIFY_RETURN_VOID(isValid(handle), "Cannot detach an entity that no longer exists");
 
-    if (rule == AttachRule::KEEP_WORLD)
+    if (rule == AttachRule::KEEP_WORLD && m_registry.get<Components::Hierarchy>(handle).parent() != entt::null)
     {
         const auto worldTransform = Components::Transform::fromMatrix(computeGlobalMatrix(handle));
         HELLFIRE_VERIFY_RETURN_VOID(worldTransform.has_value(), "Cannot detach entity '{}' with KEEP_WORLD, its world matrix cannot be decomposed: {}", m_registry.get<Components::EntityUUID>(handle).value(), magic_enum::enum_name(worldTransform.error()));

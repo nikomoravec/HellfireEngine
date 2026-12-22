@@ -35,6 +35,11 @@ target_compile_definitions(glm INTERFACE
 
 target_compile_definitions(EnTT INTERFACE
     ENTT_ID_TYPE=std::uint64_t
+    ENTT_USE_ATOMIC
+)
+
+target_include_directories(EnTT INTERFACE
+    "${CMAKE_CURRENT_SOURCE_DIR}/Source/ThirdParty"
 )
 
 if (HELLFIRE_BUILD_TESTS)

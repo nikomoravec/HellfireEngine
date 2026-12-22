@@ -252,6 +252,44 @@ public:
     }
 };
 
+class NestedUpdateCommand final
+{
+public:
+    explicit NestedUpdateCommand(enki::TaskScheduler& scheduler) noexcept
+        : m_scheduler(scheduler)
+    {
+    }
+
+    void apply(Scene& scene) noexcept
+    {
+        scene.update(50ms, Input{}, m_scheduler);
+    }
+
+private:
+    enki::TaskScheduler& m_scheduler;
+};
+
+class NestedUpdateSystem final : public System<NestedUpdateSystem, SystemUpdatePhase::UPDATE>
+{
+public:
+    NestedUpdateSystem(enki::TaskScheduler& scheduler, std::vector<uint32_t>& log) noexcept
+        : System()
+        , m_scheduler(scheduler)
+        , m_log(log)
+    {
+    }
+
+    void tick(const Time&, const Input&, CommandBuffer& commands) noexcept override
+    {
+        commands.emplaceCommand<NestedUpdateCommand>(m_scheduler);
+        commands.emplaceCommand<RecordCommand>(m_log, 1u);
+    }
+
+private:
+    enki::TaskScheduler& m_scheduler;
+    std::vector<uint32_t>& m_log;
+};
+
 template<uint32_t Offset>
 class OrderedCommandSystem final : public System<OrderedCommandSystem<Offset>, SystemUpdatePhase::UPDATE>
 {
@@ -869,6 +907,21 @@ TEST_CASE_METHOD(SceneFixture, "Commands of UPDATE are applied before POST_UPDAT
 
     CHECK(checker.seenSpawned() == std::vector<bool>{true});
     CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(SceneFixture, "update called from a command is refused and the frame in progress finishes as usual", "[Scene]")
+{
+    std::vector<uint32_t> log;
+    std::vector<Call> calls;
+    m_scene.emplaceSystem<NestedUpdateSystem>(m_scheduler, log);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::POST_UPDATE>>(calls);
+
+    update();
+    update();
+
+    CHECK(log == std::vector<uint32_t>{1u, 1u});
+    CHECK(calls.size() == 2u);
+    CHECK(m_scene.time().frame() == 2u);
 }
 
 TEST_CASE_METHOD(SceneFixture, "Commands of split systems are applied in system order, then index order, on any thread", "[Scene]")

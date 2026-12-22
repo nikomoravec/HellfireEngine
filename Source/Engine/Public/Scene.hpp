@@ -189,6 +189,7 @@ private:
     Time m_fixedTime;
     Input m_fixedInput;
     SceneCommandBuffersExecutor m_commandBuffers;
+    bool m_updating;
 
 #if defined(HELLFIRE_EDITOR)
     uint32_t m_removalEpoch;

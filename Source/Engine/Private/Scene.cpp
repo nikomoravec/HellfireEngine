@@ -23,6 +23,7 @@ Scene::Scene() noexcept
     , m_fixedTime()
     , m_fixedInput()
     , m_commandBuffers()
+    , m_updating(false)
 #if defined(HELLFIRE_EDITOR)
     , m_removalEpoch(0)
 #endif
@@ -374,8 +375,10 @@ void Scene::update(std::chrono::nanoseconds unscaledDeltaTime, const Input& inpu
 {
     verifyStructuralAccess();
 
+    HELLFIRE_VERIFY_RETURN_VOID(!m_updating, "Scene::update must not be called while the scene is already updating");
     HELLFIRE_VERIFY_RETURN_VOID(scheduler.GetThreadNum() < scheduler.GetNumTaskThreads(), "Scene::update needs an initialized task scheduler and must be called from one of its threads");
 
+    m_updating = true;
     m_commandBuffers.resize(scheduler.GetNumTaskThreads());
 
     m_time.advance(unscaledDeltaTime);
@@ -397,5 +400,6 @@ void Scene::update(std::chrono::nanoseconds unscaledDeltaTime, const Input& inpu
 
     runPhase(SystemUpdatePhase::UPDATE, m_time, input, scheduler);
     runPhase(SystemUpdatePhase::POST_UPDATE, m_time, input, scheduler);
+    m_updating = false;
 }
 } // namespace Hellfire::Engine

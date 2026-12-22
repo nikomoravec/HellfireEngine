@@ -153,6 +153,39 @@ public:
     using KeySet = std::bitset<magic_enum::enum_count<Key>()>;
     using MouseButtonSet = std::bitset<magic_enum::enum_count<MouseButton>()>;
 
+private:
+    template<typename Enum, size_t Count> requires std::is_scoped_enum_v<Enum>
+    [[nodiscard]] static constexpr bool test(const std::bitset<Count>& set, Enum value) noexcept
+    {
+        HELLFIRE_VERIFY_RETURN_VALUE(magic_enum::enum_contains(value), false, "Unknown {} {}", magic_enum::enum_type_name<Enum>(), magic_enum::enum_integer(value));
+        return set[magic_enum::enum_integer(value)];
+    }
+
+    template<typename Enum, size_t Count> requires std::is_scoped_enum_v<Enum>
+    static void press(std::bitset<Count>& held, std::bitset<Count>& down, Enum value) noexcept
+    {
+        HELLFIRE_VERIFY_RETURN_VOID(magic_enum::enum_contains(value), "Unknown {} {}", magic_enum::enum_type_name<Enum>(), magic_enum::enum_integer(value));
+        const auto index = magic_enum::enum_integer(value);
+        if (!held.test(index))
+        {
+            down.set(index);
+        }
+        held.set(index);
+    }
+
+    template<typename Enum, size_t Count> requires std::is_scoped_enum_v<Enum>
+    static void release(std::bitset<Count>& held, std::bitset<Count>& up, Enum value) noexcept
+    {
+        HELLFIRE_VERIFY_RETURN_VOID(magic_enum::enum_contains(value), "Unknown {} {}", magic_enum::enum_type_name<Enum>(), magic_enum::enum_integer(value));
+        const auto index = magic_enum::enum_integer(value);
+        if (held.test(index))
+        {
+            up.set(index);
+        }
+        held.reset(index);
+    }
+
+public:
     constexpr Input() noexcept
         : m_keys()
         , m_keysDown()
@@ -271,38 +304,6 @@ public:
     [[nodiscard]] constexpr glm::dvec2 mouseScrollDelta() const noexcept
     {
         return m_mouseScrollDelta;
-    }
-
-private:
-    template<typename Enum, size_t Count> requires std::is_scoped_enum_v<Enum>
-    [[nodiscard]] static constexpr bool test(const std::bitset<Count>& set, Enum value) noexcept
-    {
-        HELLFIRE_VERIFY_RETURN_VALUE(magic_enum::enum_contains(value), false, "Unknown {} {}", magic_enum::enum_type_name<Enum>(), magic_enum::enum_integer(value));
-        return set[magic_enum::enum_integer(value)];
-    }
-
-    template<typename Enum, size_t Count> requires std::is_scoped_enum_v<Enum>
-    static void press(std::bitset<Count>& held, std::bitset<Count>& down, Enum value) noexcept
-    {
-        HELLFIRE_VERIFY_RETURN_VOID(magic_enum::enum_contains(value), "Unknown {} {}", magic_enum::enum_type_name<Enum>(), magic_enum::enum_integer(value));
-        const auto index = magic_enum::enum_integer(value);
-        if (!held.test(index))
-        {
-            down.set(index);
-        }
-        held.set(index);
-    }
-
-    template<typename Enum, size_t Count> requires std::is_scoped_enum_v<Enum>
-    static void release(std::bitset<Count>& held, std::bitset<Count>& up, Enum value) noexcept
-    {
-        HELLFIRE_VERIFY_RETURN_VOID(magic_enum::enum_contains(value), "Unknown {} {}", magic_enum::enum_type_name<Enum>(), magic_enum::enum_integer(value));
-        const auto index = magic_enum::enum_integer(value);
-        if (held.test(index))
-        {
-            up.set(index);
-        }
-        held.reset(index);
     }
 
 private:

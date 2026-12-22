@@ -981,6 +981,18 @@ TEST_CASE_METHOD(SceneFixture, "restoreRemoved refuses an entity whose parent is
     CHECK(wasLogged("while its parent is marked as removed"));
 }
 
+TEST_CASE_METHOD(SceneFixture, "attach refuses to put a live entity under a parent marked as removed", "[Scene]")
+{
+    const entt::entity parent = create(PARENT_TRANSFORM);
+    const entt::entity child = create(CHILD_TRANSFORM);
+    m_scene.markAsRemoved(parent);
+
+    m_scene.attach(child, parent, AttachRule::KEEP_LOCAL);
+
+    CHECK(hierarchyOf(child).parent() == entt::null);
+    CHECK(hierarchyOf(parent).childCount() == 0u);
+}
+
 TEST_CASE_METHOD(SceneFixture, "Restoring a parent keeps a child that was marked on its own removed", "[Scene]")
 {
     const entt::entity root = create(PARENT_TRANSFORM);

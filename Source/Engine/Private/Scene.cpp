@@ -218,6 +218,10 @@ void Scene::attach(entt::entity handle, entt::entity parentHandle, AttachRule ru
     HELLFIRE_VERIFY_RETURN_VOID(isValid(handle), "Cannot attach an entity that no longer exists");
     HELLFIRE_VERIFY_RETURN_VOID(parentHandle == entt::null || isValid(parentHandle), "Cannot attach entity '{}' to a parent that no longer exists", m_registry.get<Components::EntityUUID>(handle).value());
 
+#if defined(HELLFIRE_EDITOR)
+    HELLFIRE_VERIFY_RETURN_VOID(parentHandle == entt::null || !isMarkedAsRemoved(parentHandle) || isMarkedAsRemoved(handle), "Cannot attach entity '{}' to a parent that is marked as removed", m_registry.get<Components::EntityUUID>(handle).value());
+#endif
+
     for (entt::entity ancestor = parentHandle; ancestor != entt::null; ancestor = m_registry.get<Components::Hierarchy>(ancestor).parent())
     {
         HELLFIRE_VERIFY_RETURN_VOID(ancestor != handle, "Attaching entity '{}' would make it its own ancestor", m_registry.get<Components::EntityUUID>(handle).value());

@@ -5,6 +5,7 @@
 #include "fmt/base.h"
 
 #include <exception>
+#include <expected>
 #include <source_location>
 #include <string_view>
 

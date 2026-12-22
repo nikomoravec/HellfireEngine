@@ -101,6 +101,28 @@ protected:
         }
     }
 
+    template<std::invocable<entt::entity> Callback>
+    void forEachChild(entt::entity parent, Callback&& callback) const noexcept
+    {
+        using Hierarchy = ::Hellfire::Engine::Components::Hierarchy;
+        static_assert(AccessibleBySystem<const Hierarchy, Components...>, "Declare const Hierarchy to walk the children of an entity");
+
+        const auto& hierarchies = storage<const Hierarchy>();
+        HELLFIRE_VERIFY_RETURN_VOID(hierarchies.contains(parent), "Cannot walk the children of an entity that no longer exists");
+
+        for (entt::entity child = hierarchies.get(parent).firstChild(); child != entt::null; child = hierarchies.get(child).nextSibling())
+        {
+#if defined(HELLFIRE_EDITOR)
+            if (m_scene->isMarkedAsRemoved(child))
+            {
+                continue;
+            }
+#endif
+
+            callback(child);
+        }
+    }
+
 private:
     System() noexcept : SystemBase(entt::type_hash<Derived>::value(), Phase)
     {

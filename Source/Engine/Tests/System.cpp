@@ -1,5 +1,6 @@
 #include "System.hpp"
 #include "Components/EntityUUID.hpp"
+#include "Components/Hierarchy.hpp"
 #include "Components/Transform.hpp"
 #include "Logger.hpp"
 #include "Scene.hpp"
@@ -285,6 +286,27 @@ public:
     [[nodiscard]] int32_t bonusOf(entt::entity entity) noexcept
     {
         return getComponent<const BonusComponent>(entity)->value();
+    }
+};
+
+class ChildListingSystem final : public System<ChildListingSystem, SystemUpdatePhase::UPDATE, const Components::Hierarchy>
+{
+public:
+    ChildListingSystem() noexcept
+        : System()
+    {
+    }
+
+    void tick(const Time&, const Input&, CommandBuffer&) noexcept override
+    {
+    }
+
+    [[nodiscard]] std::vector<entt::entity> childrenOf(entt::entity parent) const noexcept
+    {
+        std::vector<entt::entity> children;
+        forEachChild(parent, [&children](entt::entity child) { children.push_back(child); });
+
+        return children;
     }
 };
 
@@ -651,7 +673,55 @@ TEST_CASE_METHOD(ScoreFixture, "A range outside the lead component storage is re
     CHECK_THAT(m_messages[0], ContainsSubstring("is out of"));
 }
 
+TEST_CASE_METHOD(SystemFixture, "forEachChild visits the direct children of an entity in their order", "[System]")
+{
+    const entt::entity parent = m_scene.instantiate(Components::Transform{});
+    const entt::entity first = m_scene.instantiate(Components::Transform{});
+    const entt::entity second = m_scene.instantiate(Components::Transform{});
+    const entt::entity grandchild = m_scene.instantiate(Components::Transform{});
+    m_scene.attach(second, parent, AttachRule::KEEP_LOCAL);
+    m_scene.attach(first, parent, AttachRule::KEEP_LOCAL);
+    m_scene.attach(grandchild, second, AttachRule::KEEP_LOCAL);
+    const auto system = SystemBase::create<ChildListingSystem>(m_scene);
+
+    CHECK(system->childrenOf(parent) == std::vector<entt::entity>{second, first});
+    CHECK(system->childrenOf(second) == std::vector<entt::entity>{grandchild});
+    CHECK(system->childrenOf(first).empty());
+}
+
+TEST_CASE_METHOD(SystemFixture, "forEachChild visits nothing for null and for an entity that no longer exists", "[System]")
+{
+    const entt::entity parent = m_scene.instantiate(Components::Transform{});
+    const entt::entity child = m_scene.instantiate(Components::Transform{});
+    m_scene.attach(child, parent, AttachRule::KEEP_LOCAL);
+    m_scene.destroy(parent);
+    const auto system = SystemBase::create<ChildListingSystem>(m_scene);
+
+    CHECK(system->childrenOf(parent).empty());
+    CHECK(system->childrenOf(entt::null).empty());
+}
+
 #if defined(HELLFIRE_EDITOR)
+TEST_CASE_METHOD(SystemFixture, "forEachChild skips a child marked as removed and still visits the children after it", "[System]")
+{
+    const entt::entity parent = m_scene.instantiate(Components::Transform{});
+    const entt::entity first = m_scene.instantiate(Components::Transform{});
+    const entt::entity marked = m_scene.instantiate(Components::Transform{});
+    const entt::entity last = m_scene.instantiate(Components::Transform{});
+    for (const entt::entity child : {first, marked, last})
+    {
+        m_scene.attach(child, parent, AttachRule::KEEP_LOCAL);
+    }
+    m_scene.markAsRemoved(marked);
+    const auto system = SystemBase::create<ChildListingSystem>(m_scene);
+
+    CHECK(system->childrenOf(parent) == std::vector<entt::entity>{first, last});
+
+    m_scene.restoreRemoved(marked);
+
+    CHECK(system->childrenOf(parent) == std::vector<entt::entity>{first, marked, last});
+}
+
 TEST_CASE_METHOD(SystemFixture, "A view does not see entities marked as removed", "[System]")
 {
     m_scene.instantiate(Components::Transform{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{}, glm::dvec3{1.0}});

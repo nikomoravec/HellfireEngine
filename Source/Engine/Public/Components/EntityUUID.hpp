@@ -4,7 +4,7 @@
 
 namespace Hellfire::Engine::Components
 {
-class EntityUUID
+class EntityUUID final
 {
 public:
     constexpr explicit EntityUUID(const UUIDv4& value) noexcept
@@ -12,7 +12,7 @@ public:
     {
     }
 
-    constexpr const UUIDv4& value() const noexcept
+    [[nodiscard]] constexpr const UUIDv4& value() const noexcept
     {
         return m_value;
     }

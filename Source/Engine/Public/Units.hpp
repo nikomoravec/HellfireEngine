@@ -18,13 +18,13 @@ concept NumericInteger = std::integral<T> && !std::same_as<T, bool> && !std::sam
 } // namespace Hellfire::Engine
 
 template<std::floating_point T>
-constexpr T HF_UNIT(T value) noexcept
+[[nodiscard]] constexpr T HF_UNIT(T value) noexcept
 {
     return static_cast<T>(value * ::Hellfire::Engine::UNITS_PER_METER);
 }
 
 template<::Hellfire::Engine::NumericInteger T>
-constexpr T HF_UNIT(T value) noexcept
+[[nodiscard]] constexpr T HF_UNIT(T value) noexcept
 {
     constexpr double scale = ::Hellfire::Engine::UNITS_PER_METER;
     static_assert(scale >= 1.0 && scale <= static_cast<double>(std::numeric_limits<T>::max()) && static_cast<double>(static_cast<T>(scale)) == scale, "Integer HF_UNIT needs UNITS_PER_METER to be a whole number that fits the integer type");
@@ -36,14 +36,14 @@ constexpr T HF_UNIT(T value) noexcept
 }
 
 template<glm::length_t L, std::floating_point T, glm::qualifier Q>
-constexpr glm::vec<L, T, Q> HF_UNIT(const glm::vec<L, T, Q>& value) noexcept
+[[nodiscard]] constexpr glm::vec<L, T, Q> HF_UNIT(const glm::vec<L, T, Q>& value) noexcept
 {
     using Intermediate = std::common_type_t<T, double>;
     return glm::vec<L, T, Q>(glm::vec<L, Intermediate, Q>(value) * static_cast<Intermediate>(::Hellfire::Engine::UNITS_PER_METER));
 }
 
 template<glm::length_t L, ::Hellfire::Engine::NumericInteger T, glm::qualifier Q>
-constexpr glm::vec<L, T, Q> HF_UNIT(const glm::vec<L, T, Q>& value) noexcept
+[[nodiscard]] constexpr glm::vec<L, T, Q> HF_UNIT(const glm::vec<L, T, Q>& value) noexcept
 {
     glm::vec<L, T, Q> result{value};
     for (glm::length_t index = 0; index < L; ++index)

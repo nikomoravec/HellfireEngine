@@ -17,7 +17,7 @@ public:
     {
     }
 
-    uint32_t workSize() const noexcept override
+    [[nodiscard]] uint32_t workSize() const noexcept override
     {
         return this->template rangeSize<const Components::Hierarchy>();
     }

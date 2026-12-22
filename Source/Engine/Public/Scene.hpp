@@ -33,11 +33,6 @@
 
 namespace Hellfire::Engine
 {
-namespace Components
-{
-class Transform;
-}
-
 class Scene final : NoCopyNoMove
 {
     template<typename Derived, SystemUpdatePhase Phase, typename... Components>
@@ -156,7 +151,7 @@ private:
 
     entt::entity createEntityHandle(const UUIDv4& uuid, const Components::Transform& transform);
 
-    entt::entity firstLeaf(entt::entity handle) const noexcept;
+    [[nodiscard]] entt::entity firstLeaf(entt::entity handle) const noexcept;
 
     template<std::invocable<entt::entity> Callback>
     void forEachInSubtree(entt::entity root, Callback&& callback) noexcept
@@ -181,7 +176,7 @@ private:
     void link(entt::entity handle, entt::entity parentHandle, entt::entity nextSiblingHandle) noexcept;
     void unlink(entt::entity handle) noexcept;
 
-    glm::dmat4 computeGlobalMatrix(entt::entity handle) const noexcept;
+    [[nodiscard]] glm::dmat4 computeGlobalMatrix(entt::entity handle) const noexcept;
 
 private:
     entt::registry m_registry;

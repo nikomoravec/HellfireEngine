@@ -36,12 +36,12 @@ public:
     {
     }
 
-    constexpr beman::cstring_view name() const noexcept
+    [[nodiscard]] constexpr beman::cstring_view name() const noexcept
     {
         return m_name;
     }
 
-    constexpr LogLevel minimumLevel() const noexcept
+    [[nodiscard]] constexpr LogLevel minimumLevel() const noexcept
     {
         return m_minimumLevel;
     }
@@ -62,27 +62,27 @@ public:
     {
     }
 
-    constexpr const LogCategory& category() const noexcept
+    [[nodiscard]] constexpr const LogCategory& category() const noexcept
     {
         return m_category;
     }
 
-    constexpr LogLevel level() const noexcept
+    [[nodiscard]] constexpr LogLevel level() const noexcept
     {
         return m_level;
     }
 
-    constexpr std::chrono::system_clock::time_point time() const noexcept
+    [[nodiscard]] constexpr std::chrono::system_clock::time_point time() const noexcept
     {
         return m_time;
     }
 
-    constexpr std::string_view text() const noexcept
+    [[nodiscard]] constexpr std::string_view text() const noexcept
     {
         return m_text;
     }
 
-    std::string line() const;
+    [[nodiscard]] std::string line() const;
 
 private:
     LogCategory m_category;
@@ -115,7 +115,7 @@ public:
     void write(const LogMessage& message) noexcept override;
 };
 
-class Logger
+class Logger final
 {
 public:
     Logger();
@@ -124,7 +124,7 @@ public:
     void addOutput(std::unique_ptr<LogOutput> output);
     void makeDefault() noexcept;
 
-    static Logger* defaultLogger() noexcept;
+    [[nodiscard]] static Logger* defaultLogger() noexcept;
 
     template<typename... Args>
     void debug(const LogCategory& category, fmt::format_string<Args...> format, Args&&... args) noexcept

@@ -48,7 +48,7 @@ public:
     virtual void tickRange(const Time& time, const Input& input, CommandBuffer& commands, uint32_t first, uint32_t last) noexcept;
 
 protected:
-    const Scene& scene() const noexcept;
+    [[nodiscard]] const Scene& scene() const noexcept;
 
 private:
     SystemBase(entt::id_type type, SystemUpdatePhase phase) noexcept;

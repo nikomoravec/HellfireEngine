@@ -26,12 +26,12 @@ public:
     {
     }
 
-    constexpr bool isEmpty() const noexcept
+    [[nodiscard]] constexpr bool isEmpty() const noexcept
     {
         return m_id == EMPTY_HASH;
     }
 
-    constexpr ValueType value() const noexcept
+    [[nodiscard]] constexpr ValueType value() const noexcept
     {
         return m_id;
     }

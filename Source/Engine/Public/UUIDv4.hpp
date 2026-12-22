@@ -132,12 +132,12 @@ private:
         return UUIDv4{bytes};
     }
 
-    constexpr bool hasVersion4Layout() const noexcept
+    [[nodiscard]] constexpr bool hasVersion4Layout() const noexcept
     {
         return (m_data[VERSION_BYTE_INDEX] & VERSION_MASK) == VERSION_4 && (m_data[VARIANT_BYTE_INDEX] & VARIANT_MASK) == VARIANT_RFC_9562;
     }
 
-    static constexpr size_t textIndexOf(size_t byteIndex) noexcept
+    [[nodiscard]] static constexpr size_t textIndexOf(size_t byteIndex) noexcept
     {
         const auto hyphenCount = std::ranges::count_if(GROUP_BOUNDARY_BYTE_INDICES, [byteIndex](size_t boundary) { return boundary <= byteIndex; });
         return byteIndex * 2 + static_cast<size_t>(hyphenCount);

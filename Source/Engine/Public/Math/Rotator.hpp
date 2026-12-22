@@ -5,7 +5,7 @@
 namespace Hellfire::Engine::Math
 {
 // +X forward, +Y right, +Z up, left-handed, angles in degrees
-class Rotator
+class Rotator final
 {
 public:
     constexpr Rotator() noexcept
@@ -30,32 +30,32 @@ public:
     // Compares each axis modulo 360. Two rotators for the same orientation can still differ, for example at a pole.
     [[nodiscard]] bool equals(const Rotator& other, double tolerance) const noexcept;
 
-    constexpr double& pitch() noexcept
+    [[nodiscard]] constexpr double& pitch() noexcept
     {
         return m_pitch;
     }
 
-    constexpr double& yaw() noexcept
+    [[nodiscard]] constexpr double& yaw() noexcept
     {
         return m_yaw;
     }
 
-    constexpr double& roll() noexcept
+    [[nodiscard]] constexpr double& roll() noexcept
     {
         return m_roll;
     }
 
-    constexpr double pitch() const noexcept
+    [[nodiscard]] constexpr double pitch() const noexcept
     {
         return m_pitch;
     }
 
-    constexpr double yaw() const noexcept
+    [[nodiscard]] constexpr double yaw() const noexcept
     {
         return m_yaw;
     }
 
-    constexpr double roll() const noexcept
+    [[nodiscard]] constexpr double roll() const noexcept
     {
         return m_roll;
     }

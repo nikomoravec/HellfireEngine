@@ -61,7 +61,7 @@ public:
         return *this = other;
     }
 
-    constexpr const glm::dvec3& position() const noexcept
+    [[nodiscard]] constexpr const glm::dvec3& position() const noexcept
     {
         return m_position;
     }
@@ -72,7 +72,7 @@ public:
         m_version++;
     }
 
-    constexpr const Math::Rotator& rotator() const noexcept
+    [[nodiscard]] constexpr const Math::Rotator& rotator() const noexcept
     {
         return m_rotator;
     }
@@ -83,7 +83,7 @@ public:
         m_version++;
     }
 
-    constexpr const glm::dvec3& scale() const noexcept
+    [[nodiscard]] constexpr const glm::dvec3& scale() const noexcept
     {
         return m_scale;
     }

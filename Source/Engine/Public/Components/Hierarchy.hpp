@@ -26,32 +26,32 @@ public:
     {
     }
 
-    constexpr entt::entity parent() const noexcept
+    [[nodiscard]] constexpr entt::entity parent() const noexcept
     {
         return m_parent;
     }
 
-    constexpr entt::entity firstChild() const noexcept
+    [[nodiscard]] constexpr entt::entity firstChild() const noexcept
     {
         return m_firstChild;
     }
 
-    constexpr entt::entity lastChild() const noexcept
+    [[nodiscard]] constexpr entt::entity lastChild() const noexcept
     {
         return m_lastChild;
     }
 
-    constexpr entt::entity previousSibling() const noexcept
+    [[nodiscard]] constexpr entt::entity previousSibling() const noexcept
     {
         return m_previousSibling;
     }
 
-    constexpr entt::entity nextSibling() const noexcept
+    [[nodiscard]] constexpr entt::entity nextSibling() const noexcept
     {
         return m_nextSibling;
     }
 
-    constexpr uint32_t childCount() const noexcept
+    [[nodiscard]] constexpr uint32_t childCount() const noexcept
     {
         return m_childCount;
     }

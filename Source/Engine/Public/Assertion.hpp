@@ -10,7 +10,7 @@
 
 namespace Hellfire::Engine
 {
-class Assertion : public StaticOnly
+class Assertion final : public StaticOnly
 {
 public:
     template<typename... Args>

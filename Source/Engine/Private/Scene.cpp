@@ -338,11 +338,32 @@ void Scene::unlink(entt::entity handle) noexcept
     hierarchy.m_nextSibling = entt::null;
 }
 
-Time& Scene::time() noexcept
+const Time& Scene::time() noexcept
 {
     verifyStructuralAccess();
 
     return m_time;
+}
+
+void Scene::setTimeScale(double scale) noexcept
+{
+    verifyStructuralAccess();
+
+    m_time.setScale(scale);
+}
+
+void Scene::pause() noexcept
+{
+    verifyStructuralAccess();
+
+    m_time.pause();
+}
+
+void Scene::unpause() noexcept
+{
+    verifyStructuralAccess();
+
+    m_time.unpause();
 }
 
 void Scene::update(std::chrono::nanoseconds unscaledDeltaTime, const Input& input, enki::TaskScheduler& scheduler) noexcept

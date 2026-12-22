@@ -127,7 +127,10 @@ public:
 
     void clear() noexcept;
 
-    Time& time() noexcept;
+    [[nodiscard]] const Time& time() noexcept;
+    void setTimeScale(double scale) noexcept;
+    void pause() noexcept;
+    void unpause() noexcept;
 
     void update(std::chrono::nanoseconds unscaledDeltaTime, const Input& input, enki::TaskScheduler& scheduler) noexcept;
 

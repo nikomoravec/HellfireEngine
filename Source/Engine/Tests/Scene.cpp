@@ -34,6 +34,7 @@
 #include <numeric>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <vector>
 
 namespace Hellfire::Engine::SceneTests
@@ -659,7 +660,7 @@ TEST_CASE_METHOD(SceneFixture, "Fixed systems get the fixed clock and the other 
     std::vector<Call> calls;
     m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
     m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
-    m_scene.time().setScale(0.5);
+    m_scene.setTimeScale(0.5);
 
     update(100ms, Input{});
 
@@ -675,7 +676,7 @@ TEST_CASE_METHOD(SceneFixture, "Fixed systems see the time scale of the scene", 
     std::vector<Call> calls;
     m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
     m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
-    m_scene.time().setScale(0.5);
+    m_scene.setTimeScale(0.5);
 
     update(100ms, Input{});
 
@@ -686,12 +687,24 @@ TEST_CASE_METHOD(SceneFixture, "Fixed systems see the time scale of the scene", 
     CHECK(calls[3].m_timeScale == 0.5);
 }
 
+TEST_CASE_METHOD(SceneFixture, "time gives read-only access to the frame clock of the scene", "[Scene]")
+{
+    m_scene.setTimeScale(0.5);
+
+    update(100ms, Input{});
+
+    STATIC_CHECK(std::is_const_v<std::remove_reference_t<decltype(m_scene.time())>>);
+    CHECK(m_scene.time().scale() == 0.5);
+    CHECK(m_scene.time().deltaTime() == 0.05);
+    CHECK(m_scene.time().frame() == 1u);
+}
+
 TEST_CASE_METHOD(SceneFixture, "A paused scene runs no fixed steps but still runs UPDATE", "[Scene]")
 {
     std::vector<Call> calls;
     m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
     m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
-    m_scene.time().pause();
+    m_scene.pause();
 
     update(100ms, Input{});
 
@@ -740,11 +753,11 @@ TEST_CASE_METHOD(SceneFixture, "A key pressed while the scene is paused is not s
     m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
     Input input{};
     input.pressKey(Input::Key::SPACE);
-    m_scene.time().pause();
+    m_scene.pause();
     update(50ms, input);
     REQUIRE(calls.empty());
     input.beginFrame();
-    m_scene.time().unpause();
+    m_scene.unpause();
 
     update(20ms, input);
 
@@ -758,11 +771,11 @@ TEST_CASE_METHOD(SceneFixture, "A key pressed while the time scale is zero is no
     m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
     Input input{};
     input.pressKey(Input::Key::SPACE);
-    m_scene.time().setScale(0.0);
+    m_scene.setTimeScale(0.0);
     update(50ms, input);
     REQUIRE(calls.empty());
     input.beginFrame();
-    m_scene.time().setScale(1.0);
+    m_scene.setTimeScale(1.0);
 
     update(20ms, input);
 

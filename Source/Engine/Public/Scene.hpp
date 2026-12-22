@@ -7,6 +7,7 @@
 
 #include "Assertion.hpp"
 #include "AttachRule.hpp"
+#include "ConstructibleFromInitializerList.hpp"
 #include "EntityReference.hpp"
 #include "Input.hpp"
 #include "Math/Rotator.hpp"
@@ -81,6 +82,8 @@ public:
         static_assert(!std::same_as<T, Components::Transform>, "Transform component is managed only by Scene");
         static_assert(!std::same_as<T, Components::GlobalTransform>, "GlobalTransform component is managed only by Scene");
         static_assert(!std::same_as<T, Components::EntityUUID>, "EntityUUID component is managed only by Scene");
+
+        static_assert(!ConstructibleFromInitializerList<T>, "A component must not have an initializer list constructor, wrap the container in a class");
 
         verifyStructuralAccess();
 

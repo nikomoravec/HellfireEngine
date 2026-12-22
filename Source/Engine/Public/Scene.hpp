@@ -25,6 +25,8 @@
 #include "glm/ext/vector_double3.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <concepts>
 #include <cstdint>
 #include <memory>
 #include <source_location>

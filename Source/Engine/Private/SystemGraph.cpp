@@ -128,7 +128,7 @@ void SystemGraph::run(SystemUpdatePhase phase, const Time& time, const Input& in
 
     for (Node& node : phaseNodes)
     {
-        scheduler.WaitforTask(&node);
+        scheduler.WaitforTask(&node, node.m_Priority);
     }
 }
 

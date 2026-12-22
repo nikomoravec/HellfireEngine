@@ -35,9 +35,9 @@ class alignas(CACHE_LINE_SIZE) CommandBuffer final : public NoCopyNoMove
     class Record final
     {
     public:
-        Record(ApplyFunction apply, DestroyFunction destroy, std::byte* payload) noexcept
-            : m_apply(apply)
-            , m_destroy(destroy)
+        Record(ApplyFunction applyFunction, DestroyFunction destroyFunction, std::byte* payload) noexcept
+            : m_apply(applyFunction)
+            , m_destroy(destroyFunction)
             , m_payload(payload)
         {
         }

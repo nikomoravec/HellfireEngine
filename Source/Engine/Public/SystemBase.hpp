@@ -9,7 +9,6 @@
 #include <concepts>
 #include <cstdint>
 #include <memory>
-#include <memory_resource>
 #include <utility>
 
 namespace Hellfire::Engine
@@ -19,7 +18,7 @@ class Input;
 class Scene;
 class Time;
 
-using SystemFlow = entt::basic_flow<std::pmr::polymorphic_allocator<entt::id_type>>;
+using SystemFlow = entt::flow;
 
 class SystemBase : public NoCopyNoMove
 {

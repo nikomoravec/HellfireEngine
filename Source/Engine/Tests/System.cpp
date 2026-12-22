@@ -17,7 +17,6 @@
 #include <concepts>
 #include <cstdint>
 #include <memory>
-#include <memory_resource>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -515,8 +514,7 @@ TEST_CASE_METHOD(SystemFixture, "Destroying a system through SystemBase runs its
 
 TEST_CASE_METHOD(SystemFixture, "A system declares its const components as read and its other components as written on the task bound for it", "[System]")
 {
-    std::pmr::monotonic_buffer_resource resource;
-    SystemFlow flow{&resource};
+    SystemFlow flow{};
     const std::unique_ptr<SystemBase> system = SystemBase::create<MovementSystem>(m_scene);
     flow.bind(0);
 
@@ -525,7 +523,6 @@ TEST_CASE_METHOD(SystemFixture, "A system declares its const components as read 
     flow.bind(2).ro(entt::type_hash<PositionComponent>::value());
 
     const SystemFlow::graph_type graph = flow.graph();
-    CHECK(flow.get_allocator().resource() == &resource);
     REQUIRE(flow.size() == 3u);
     CHECK_FALSE(graph.contains(0u, 1u));
     CHECK(graph.contains(0u, 2u));

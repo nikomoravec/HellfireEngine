@@ -387,7 +387,7 @@ void Scene::update(std::chrono::nanoseconds unscaledDeltaTime, const Input& inpu
 
     m_fixedTime.setScale(m_time.scale());
     const uint32_t fixedSteps = m_time.takeFixedSteps();
-    for (uint32_t step = 0; step < fixedSteps; step++)
+    for (uint32_t step = 0; step < fixedSteps && !m_time.isPaused() && m_time.scale() != 0.0; step++)
     {
         m_fixedTime.advanceFixedStep();
         runPhase(SystemUpdatePhase::FIXED_UPDATE, m_fixedTime, m_fixedInput, scheduler);

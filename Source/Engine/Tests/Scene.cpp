@@ -219,6 +219,39 @@ private:
     std::vector<bool> m_seenSpawned;
 };
 
+class PauseCommand final
+{
+public:
+    void apply(Scene& scene) noexcept
+    {
+        scene.pause();
+    }
+};
+
+class ZeroTimeScaleCommand final
+{
+public:
+    void apply(Scene& scene) noexcept
+    {
+        scene.setTimeScale(0.0);
+    }
+};
+
+template<SceneCommand Command>
+class FixedStepCommandSystem final : public System<FixedStepCommandSystem<Command>, SystemUpdatePhase::FIXED_UPDATE>
+{
+public:
+    FixedStepCommandSystem() noexcept
+        : System<FixedStepCommandSystem, SystemUpdatePhase::FIXED_UPDATE>()
+    {
+    }
+
+    void tick(const Time&, const Input&, CommandBuffer& commands) noexcept override
+    {
+        commands.emplaceCommand<Command>();
+    }
+};
+
 template<uint32_t Offset>
 class OrderedCommandSystem final : public System<OrderedCommandSystem<Offset>, SystemUpdatePhase::UPDATE>
 {
@@ -711,6 +744,40 @@ TEST_CASE_METHOD(SceneFixture, "A paused scene runs no fixed steps but still run
     REQUIRE(calls.size() == 1u);
     CHECK(calls[0].m_phase == SystemUpdatePhase::UPDATE);
     CHECK(calls[0].m_deltaTime == 0.0);
+}
+
+TEST_CASE_METHOD(SceneFixture, "Pausing from a command of a fixed step finishes that step and skips the rest of the frame's fixed steps", "[Scene]")
+{
+    std::vector<Call> calls;
+    m_scene.emplaceSystem<FixedStepCommandSystem<PauseCommand>>();
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::POST_FIXED_UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
+
+    update(50ms, Input{});
+
+    CHECK(m_scene.time().isPaused());
+    REQUIRE(calls.size() == 3u);
+    CHECK(calls[0].m_phase == SystemUpdatePhase::FIXED_UPDATE);
+    CHECK(calls[1].m_phase == SystemUpdatePhase::POST_FIXED_UPDATE);
+    CHECK(calls[2].m_phase == SystemUpdatePhase::UPDATE);
+}
+
+TEST_CASE_METHOD(SceneFixture, "Setting a zero time scale from a command of a fixed step finishes that step and skips the rest of the frame's fixed steps", "[Scene]")
+{
+    std::vector<Call> calls;
+    m_scene.emplaceSystem<FixedStepCommandSystem<ZeroTimeScaleCommand>>();
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::POST_FIXED_UPDATE>>(calls);
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
+
+    update(50ms, Input{});
+
+    CHECK(m_scene.time().scale() == 0.0);
+    REQUIRE(calls.size() == 3u);
+    CHECK(calls[0].m_phase == SystemUpdatePhase::FIXED_UPDATE);
+    CHECK(calls[1].m_phase == SystemUpdatePhase::POST_FIXED_UPDATE);
+    CHECK(calls[2].m_phase == SystemUpdatePhase::UPDATE);
 }
 
 TEST_CASE_METHOD(SceneFixture, "A key pressed in a frame is seen pressed by only the first fixed step", "[Scene]")

@@ -162,6 +162,16 @@ glm::dmat4 Scene::computeGlobalMatrix(entt::entity handle) const noexcept
     return matrix;
 }
 
+void Scene::updateGlobalTransforms(entt::entity root) noexcept
+{
+    forEachInSubtree(root, [this](entt::entity entity) {
+        Components::GlobalTransform& globalTransform = m_registry.get<Components::GlobalTransform>(entity);
+        globalTransform.m_matrix = computeGlobalMatrix(entity);
+        globalTransform.m_sourceVersion = m_registry.get<Components::Transform>(entity).version();
+        globalTransform.m_version++;
+    });
+}
+
 entt::entity Scene::createEntityHandle(const UUIDv4& uuid, const Components::Transform& transform)
 {
     const entt::entity handle = m_registry.create();
@@ -302,15 +312,7 @@ void Scene::link(entt::entity handle, entt::entity parentHandle, entt::entity ne
     hierarchy.m_nextSibling = nextSiblingHandle;
     parentHierarchy->m_childCount++;
 
-    // Marks the reattached subtree for TransformPropagationSystem without a dirty flag.
-    //
-    //                    Transform version   m_sourceVersion   TransformPropagationSystem
-    //   frame N                  7                  7          7 == 7 -> skip
-    //   link()                   7                  6          <- this line
-    //   setPosition()            8                  6
-    //   frame N + 1              8                  6          8 != 6 -> recompute, source = 8, children get parentChanged
-    //   frame N + 2              8                  8          8 == 8 -> skip
-    m_registry.get<Components::GlobalTransform>(handle).m_sourceVersion = m_registry.get<Components::Transform>(handle).version() - 1;
+    updateGlobalTransforms(handle);
 }
 
 void Scene::unlink(entt::entity handle) noexcept

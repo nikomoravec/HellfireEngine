@@ -623,6 +623,24 @@ TEST_CASE_METHOD(SceneFixture, "detach with KEEP_LOCAL makes a root whose world 
     CHECK(Matrix::distance(worldOf(child), CHILD_TRANSFORM.model()) < TOLERANCE);
 }
 
+TEST_CASE_METHOD(SceneFixture, "attach and detach with KEEP_LOCAL move the world matrices of the whole subtree without an update", "[Scene]")
+{
+    const entt::entity parent = create(PARENT_TRANSFORM);
+    const entt::entity child = create(CHILD_TRANSFORM);
+    const entt::entity grandchild = create(OTHER_PARENT_TRANSFORM);
+    m_scene.attach(grandchild, child, AttachRule::KEEP_LOCAL);
+
+    m_scene.attach(child, parent, AttachRule::KEEP_LOCAL);
+
+    CHECK(Matrix::distance(worldOf(child), PARENT_TRANSFORM.model() * CHILD_TRANSFORM.model()) < TOLERANCE);
+    CHECK(Matrix::distance(worldOf(grandchild), PARENT_TRANSFORM.model() * CHILD_TRANSFORM.model() * OTHER_PARENT_TRANSFORM.model()) < TOLERANCE);
+
+    m_scene.detach(child, AttachRule::KEEP_LOCAL);
+
+    CHECK(Matrix::distance(worldOf(child), CHILD_TRANSFORM.model()) < TOLERANCE);
+    CHECK(Matrix::distance(worldOf(grandchild), CHILD_TRANSFORM.model() * OTHER_PARENT_TRANSFORM.model()) < TOLERANCE);
+}
+
 TEST_CASE_METHOD(SceneFixture, "attach with KEEP_WORLD to the current parent moves the entity to the end and leaves its Transform untouched", "[Scene]")
 {
     const entt::entity parent = create(PARENT_TRANSFORM);

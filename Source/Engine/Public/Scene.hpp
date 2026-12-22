@@ -191,6 +191,7 @@ private:
     void unlink(entt::entity handle) noexcept;
 
     [[nodiscard]] glm::dmat4 computeGlobalMatrix(entt::entity handle) const noexcept;
+    void updateGlobalTransforms(entt::entity root) noexcept;
 
 private:
     entt::registry m_registry;

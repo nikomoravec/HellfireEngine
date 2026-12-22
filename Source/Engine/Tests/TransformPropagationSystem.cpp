@@ -173,11 +173,14 @@ TEST_CASE_METHOD(TransformPropagationFixture, "A root's world matrix is its own 
 
 TEST_CASE_METHOD(TransformPropagationFixture, "A descendant's world matrix composes the models of all its ancestors", "[TransformPropagationSystem]")
 {
-    const entt::entity root = create(PARENT_TRANSFORM);
-    const entt::entity child = create(CHILD_TRANSFORM);
-    const entt::entity grandchild = create(GRANDCHILD_TRANSFORM);
+    const entt::entity root = create(Components::Transform{});
+    const entt::entity child = create(Components::Transform{});
+    const entt::entity grandchild = create(Components::Transform{});
     m_scene.attach(child, root, AttachRule::KEEP_LOCAL);
     m_scene.attach(grandchild, child, AttachRule::KEEP_LOCAL);
+    transformOf(root) = PARENT_TRANSFORM;
+    transformOf(child) = CHILD_TRANSFORM;
+    transformOf(grandchild) = GRANDCHILD_TRANSFORM;
 
     propagate();
 
@@ -260,15 +263,17 @@ TEST_CASE_METHOD(TransformPropagationFixture, "Ranges that together cover the wo
     std::vector<entt::entity> roots;
     for (uint32_t index = 0; index < 10; index++)
     {
-        roots.push_back(create(Components::Transform{glm::dvec3{static_cast<double>(index)}, Math::Rotator{}, glm::dvec3{1.0}}));
+        roots.push_back(create(Components::Transform{}));
+        transformOf(roots.back()).setPosition(glm::dvec3{static_cast<double>(index)});
     }
+    const uint32_t version = globalOf(roots.front()).version();
 
     m_system->tickRange(m_time, m_input, m_commands, 0, 3);
     m_system->tickRange(m_time, m_input, m_commands, 3, m_system->workSize());
 
     for (uint32_t index = 0; index < roots.size(); index++)
     {
-        CHECK(globalOf(roots[index]).version() == 1u);
+        CHECK(globalOf(roots[index]).version() == version + 1);
         CHECK(globalOf(roots[index]).position() == glm::dvec3{static_cast<double>(index)});
     }
 }
@@ -280,9 +285,10 @@ TEST_CASE_METHOD(TransformPropagationFixture, "Scene::update propagates a large 
     std::vector<entt::entity> children;
     for (uint32_t index = 0; index < 2'000; index++)
     {
-        const entt::entity root = create(Components::Transform{glm::dvec3{static_cast<double>(index), 0.0, 0.0}, Math::Rotator{}, glm::dvec3{1.0}});
+        const entt::entity root = create(Components::Transform{});
         const entt::entity child = create(Components::Transform{glm::dvec3{0.0, 1.0, 0.0}, Math::Rotator{}, glm::dvec3{1.0}});
         m_scene.attach(child, root, AttachRule::KEEP_LOCAL);
+        transformOf(root).setPosition(glm::dvec3{static_cast<double>(index), 0.0, 0.0});
         children.push_back(child);
     }
 

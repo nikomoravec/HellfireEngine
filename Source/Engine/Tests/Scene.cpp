@@ -1142,6 +1142,47 @@ TEST_CASE_METHOD(SceneFixture, "attach refuses to put a live entity under a pare
     CHECK(hierarchyOf(parent).childCount() == 0u);
 }
 
+TEST_CASE_METHOD(SceneFixture, "attach refuses to put an entity under a parent marked as removed before it, so restoring leaves no live entity under a removed one", "[Scene]")
+{
+    const entt::entity root = create(PARENT_TRANSFORM);
+    const entt::entity markedFirst = create(CHILD_TRANSFORM);
+    const entt::entity markedWithRoot = create(CHILD_TRANSFORM);
+    m_scene.attach(markedFirst, root, AttachRule::KEEP_LOCAL);
+    m_scene.attach(markedWithRoot, root, AttachRule::KEEP_LOCAL);
+    m_scene.markAsRemoved(markedFirst);
+    m_scene.markAsRemoved(root);
+
+    m_scene.attach(markedWithRoot, markedFirst, AttachRule::KEEP_LOCAL);
+    m_scene.restoreRemoved(root);
+
+    CHECK(hierarchyOf(markedWithRoot).parent() == root);
+    CHECK_FALSE(m_scene.isMarkedAsRemoved(markedWithRoot));
+    CHECK(m_scene.isMarkedAsRemoved(markedFirst));
+}
+
+TEST_CASE_METHOD(SceneFixture, "attach moves an entity marked as removed under a parent marked together with it or after it", "[Scene]")
+{
+    const entt::entity root = create(PARENT_TRANSFORM);
+    const entt::entity markedFirst = create(CHILD_TRANSFORM);
+    const entt::entity markedWithRoot = create(CHILD_TRANSFORM);
+    const entt::entity otherMarkedWithRoot = create(CHILD_TRANSFORM);
+    m_scene.attach(markedFirst, root, AttachRule::KEEP_LOCAL);
+    m_scene.attach(markedWithRoot, root, AttachRule::KEEP_LOCAL);
+    m_scene.attach(otherMarkedWithRoot, root, AttachRule::KEEP_LOCAL);
+    m_scene.markAsRemoved(markedFirst);
+    m_scene.markAsRemoved(root);
+
+    m_scene.attach(markedFirst, markedWithRoot, AttachRule::KEEP_LOCAL);
+    m_scene.attach(otherMarkedWithRoot, markedWithRoot, AttachRule::KEEP_LOCAL);
+    m_scene.restoreRemoved(root);
+
+    CHECK(hierarchyOf(markedFirst).parent() == markedWithRoot);
+    CHECK(hierarchyOf(otherMarkedWithRoot).parent() == markedWithRoot);
+    CHECK_FALSE(m_scene.isMarkedAsRemoved(markedWithRoot));
+    CHECK_FALSE(m_scene.isMarkedAsRemoved(otherMarkedWithRoot));
+    CHECK(m_scene.isMarkedAsRemoved(markedFirst));
+}
+
 TEST_CASE_METHOD(SceneFixture, "Restoring a parent keeps a child that was marked on its own removed", "[Scene]")
 {
     const entt::entity root = create(PARENT_TRANSFORM);

@@ -220,7 +220,10 @@ void Scene::attach(entt::entity handle, entt::entity parentHandle, AttachRule ru
     HELLFIRE_VERIFY_RETURN_VOID(parentHandle == entt::null || isValid(parentHandle), "Cannot attach entity '{}' to a parent that no longer exists", m_registry.get<Components::EntityUUID>(handle).value());
 
 #if defined(HELLFIRE_EDITOR)
-    HELLFIRE_VERIFY_RETURN_VOID(parentHandle == entt::null || !isMarkedAsRemoved(parentHandle) || isMarkedAsRemoved(handle), "Cannot attach entity '{}' to a parent that is marked as removed", m_registry.get<Components::EntityUUID>(handle).value());
+    const RemovedEntityTag* tag = m_registry.try_get<RemovedEntityTag>(handle);
+    const RemovedEntityTag* parentTag = m_registry.try_get<RemovedEntityTag>(parentHandle);
+    HELLFIRE_VERIFY_RETURN_VOID(parentTag == nullptr || tag != nullptr, "Cannot attach entity '{}' to a parent that is marked as removed", m_registry.get<Components::EntityUUID>(handle).value());
+    HELLFIRE_VERIFY_RETURN_VOID(parentTag == nullptr || tag->epoch() <= parentTag->epoch(), "Cannot attach entity '{}' to a parent that was marked as removed before it", m_registry.get<Components::EntityUUID>(handle).value());
 #endif
 
     for (entt::entity ancestor = parentHandle; ancestor != entt::null; ancestor = m_registry.get<Components::Hierarchy>(ancestor).parent())

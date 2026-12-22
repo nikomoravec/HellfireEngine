@@ -107,8 +107,10 @@ public:
 
     constexpr void advanceFixedStep() noexcept
     {
-        m_unscaledDeltaTime = std::chrono::duration<double>{FIXED_DELTA_TIME}.count();
-        m_deltaTime = m_unscaledDeltaTime;
+        HELLFIRE_VERIFY_RETURN_VOID(m_scale > 0.0, "A fixed step cannot be taken at a zero time scale");
+
+        m_deltaTime = std::chrono::duration<double>{FIXED_DELTA_TIME}.count();
+        m_unscaledDeltaTime = m_deltaTime / m_scale;
         m_elapsed += m_deltaTime;
         m_unscaledElapsed += m_unscaledDeltaTime;
         m_frame++;

@@ -350,7 +350,7 @@ TEST_CASE("fixedInterpolation is the fraction of a step left after taking the st
     CHECK(time.fixedInterpolation() == 0.5);
 }
 
-TEST_CASE("advanceFixedStep moves the clock by exactly one step regardless of scale and pause", "[Time]")
+TEST_CASE("advanceFixedStep moves scaled time by exactly one step regardless of scale and pause", "[Time]")
 {
     const bool paused = GENERATE(false, true);
     Time time{};
@@ -364,10 +364,39 @@ TEST_CASE("advanceFixedStep moves the clock by exactly one step regardless of sc
     time.advanceFixedStep();
 
     CHECK(time.deltaTime() == 1.0 / 64.0);
-    CHECK(time.unscaledDeltaTime() == 1.0 / 64.0);
     CHECK(time.elapsed() == 2.0 / 64.0);
-    CHECK(time.unscaledElapsed() == 2.0 / 64.0);
     CHECK(time.frame() == 2u);
+}
+
+TEST_CASE("advanceFixedStep counts the real time one step takes at the current scale as unscaled time", "[Time]")
+{
+    const auto [scale, expectedUnscaledDeltaTime] = GENERATE(table<double, double>({
+        {1.0, 1.0 / 64.0},
+        {0.5, 1.0 / 32.0},
+        {4.0, 1.0 / 256.0},
+        {3.0, 1.0 / 192.0},
+    }));
+    Time time{};
+    time.setScale(scale);
+
+    time.advanceFixedStep();
+    time.advanceFixedStep();
+
+    CHECK(time.unscaledDeltaTime() == expectedUnscaledDeltaTime);
+    CHECK(time.unscaledElapsed() == 2.0 * expectedUnscaledDeltaTime);
+}
+
+TEST_CASE_METHOD(DefaultLoggerFixture, "advanceFixedStep reports a zero scale and takes no step", "[Time]")
+{
+    Time time{};
+    time.setScale(0.0);
+
+    time.advanceFixedStep();
+
+    CHECK(m_messageCount == 1u);
+    CHECK(time.frame() == 0u);
+    CHECK(time.elapsed() == 0.0);
+    CHECK(time.unscaledElapsed() == 0.0);
 }
 
 TEST_CASE("advanceFixedStep never accumulates fixed steps, so its interpolation stays zero", "[Time]")

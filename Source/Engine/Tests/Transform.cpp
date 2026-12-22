@@ -233,13 +233,13 @@ TEST_CASE("fromMatrix recovers a Transform with positive scale", "[Transform]")
     CHECK(glm::distance(result.scale(), scale) < ROUND_TRIP_TOLERANCE);
 }
 
-TEST_CASE("fromMatrix moves a reflection onto the X scale", "[Transform]")
+TEST_CASE("fromMatrix moves a reflection onto the Y scale", "[Transform]")
 {
     const auto [scale, expectedScale, expectedRotator] = GENERATE(table<glm::dvec3, glm::dvec3, Math::Rotator>({
-        {glm::dvec3{-1.0, 1.0, 1.0}, glm::dvec3{-1.0, 1.0, 1.0}, Math::Rotator{}},
-        {glm::dvec3{1.0, -1.0, 1.0}, glm::dvec3{-1.0, 1.0, 1.0}, Math::Rotator{0.0, 180.0, 0.0}},
-        {glm::dvec3{1.0, 1.0, -1.0}, glm::dvec3{-1.0, 1.0, 1.0}, Math::Rotator{0.0, 180.0, 180.0}},
-        {glm::dvec3{-2.0, -3.0, -4.0}, glm::dvec3{-2.0, 3.0, 4.0}, Math::Rotator{0.0, 0.0, 180.0}},
+        {glm::dvec3{-1.0, 1.0, 1.0}, glm::dvec3{1.0, -1.0, 1.0}, Math::Rotator{0.0, 180.0, 0.0}},
+        {glm::dvec3{1.0, -1.0, 1.0}, glm::dvec3{1.0, -1.0, 1.0}, Math::Rotator{}},
+        {glm::dvec3{1.0, 1.0, -1.0}, glm::dvec3{1.0, -1.0, 1.0}, Math::Rotator{0.0, 0.0, 180.0}},
+        {glm::dvec3{-2.0, -3.0, -4.0}, glm::dvec3{2.0, -3.0, 4.0}, Math::Rotator{0.0, 180.0, 180.0}},
     }));
     const Transform transform{POSITION, Math::Rotator{}, scale};
 
@@ -250,21 +250,24 @@ TEST_CASE("fromMatrix moves a reflection onto the X scale", "[Transform]")
     CHECK(Matrix::distance(result.model(), transform.model()) < ROUND_TRIP_TOLERANCE);
 }
 
-TEST_CASE("fromMatrix keeps the model matrix of a Transform with negative scale", "[Transform]")
+TEST_CASE("fromMatrix keeps the model matrix of a Transform with negative scale and points forward and up along its columns", "[Transform]")
 {
     const Math::Rotator rotator = GENERATE(Math::Rotator{30.0, 40.0, 50.0}, Math::Rotator{-60.0, 170.0, -120.0}, Math::Rotator{90.0, 45.0, 0.0});
     const auto [scale, expectedScale] = GENERATE(table<glm::dvec3, glm::dvec3>({
-        {glm::dvec3{1.0, -2.0, 3.0}, glm::dvec3{-1.0, 2.0, 3.0}},
-        {glm::dvec3{-1.0, -2.0, -3.0}, glm::dvec3{-1.0, 2.0, 3.0}},
+        {glm::dvec3{1.0, -2.0, 3.0}, glm::dvec3{1.0, -2.0, 3.0}},
+        {glm::dvec3{-1.0, -2.0, -3.0}, glm::dvec3{1.0, -2.0, 3.0}},
         {glm::dvec3{-1.0, -2.0, 3.0}, glm::dvec3{1.0, 2.0, 3.0}},
         {glm::dvec3{1.0, -2.0, -3.0}, glm::dvec3{1.0, 2.0, 3.0}},
     }));
     const Transform transform{POSITION, rotator, scale};
+    const glm::dmat4 model = transform.model();
 
-    const Transform result = Transform::fromMatrix(transform.model()).value();
+    const Transform result = Transform::fromMatrix(model).value();
 
     CHECK(glm::distance(result.scale(), expectedScale) < ROUND_TRIP_TOLERANCE);
-    CHECK(Matrix::distance(result.model(), transform.model()) < ROUND_TRIP_TOLERANCE);
+    CHECK(Matrix::distance(result.model(), model) < ROUND_TRIP_TOLERANCE);
+    CHECK(glm::distance(result.forward(), glm::normalize(glm::dvec3{model[0]})) < ROUND_TRIP_TOLERANCE);
+    CHECK(glm::distance(result.up(), glm::normalize(glm::dvec3{model[2]})) < ROUND_TRIP_TOLERANCE);
 }
 
 TEST_CASE("fromMatrix snaps to a pole like Rotator does", "[Transform]")
@@ -327,7 +330,7 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "fromMatrix accepts a tiny scale above th
 
 TEST_CASE("operator== compares components, not the transformation", "[Transform]")
 {
-    const Transform transform{POSITION, Math::Rotator{}, glm::dvec3{1.0, -1.0, 1.0}};
+    const Transform transform{POSITION, Math::Rotator{}, glm::dvec3{-1.0, 1.0, 1.0}};
 
     const Transform result = Transform::fromMatrix(transform.model()).value();
 

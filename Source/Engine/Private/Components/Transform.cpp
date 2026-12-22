@@ -32,7 +32,7 @@ std::expected<Transform, Transform::Error> Transform::fromMatrix(const glm::dmat
 
     if (glm::dot(glm::cross(axisX, axisY), axisZ) < 0.0)
     {
-        scale.x = -scale.x;
+        scale.y = -scale.y;
     }
 
     const glm::dmat3 rotation{axisX / scale.x, axisY / scale.y, axisZ / scale.z};

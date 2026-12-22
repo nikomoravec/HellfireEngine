@@ -22,6 +22,11 @@ public:
         return this->template rangeSize<const Components::Hierarchy>();
     }
 
+    [[nodiscard]] uint32_t minimumRangeSize() const noexcept override
+    {
+        return 32;
+    }
+
     void tickRange(const Time&, const Input&, CommandBuffer&, uint32_t first, uint32_t last) noexcept override
     {
         const auto components = this->template view<const Components::Transform, const Components::Hierarchy, Components::GlobalTransform>();

@@ -57,6 +57,12 @@ public:
         return m_scene->getComponent<T>(m_handle);
     }
 
+    template<typename T>
+    [[nodiscard]] bool hasComponent() const noexcept
+    {
+        return m_scene->hasComponent<T>(m_handle);
+    }
+
     template<typename T, typename... Args>
     void addComponent(Args&&... args) const noexcept
     {

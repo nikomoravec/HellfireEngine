@@ -121,6 +121,10 @@ private:
     int32_t m_value;
 };
 
+class PlayerTag final
+{
+};
+
 class Call final
 {
 public:
@@ -1021,6 +1025,37 @@ TEST_CASE_METHOD(SceneFixture, "getComponent gives writable access to a componen
 
     CHECK(m_scene.getComponent<Health>(entity) == nullptr);
     CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(SceneFixture, "hasComponent finds a component with a value and an empty tag until it is removed", "[Scene]")
+{
+    const entt::entity entity = create(CHILD_TRANSFORM);
+    const entt::entity other = create(CHILD_TRANSFORM);
+    CHECK_FALSE(m_scene.hasComponent<PlayerTag>(entity));
+
+    m_scene.addComponent<PlayerTag>(entity);
+    m_scene.addComponent<Health>(entity, 3);
+
+    CHECK(m_scene.hasComponent<PlayerTag>(entity));
+    CHECK(m_scene.hasComponent<Health>(entity));
+    CHECK_FALSE(m_scene.hasComponent<PlayerTag>(other));
+    CHECK_FALSE(m_scene.hasComponent<Health>(other));
+
+    m_scene.removeComponent<PlayerTag>(entity);
+
+    CHECK_FALSE(m_scene.hasComponent<PlayerTag>(entity));
+    CHECK(m_scene.hasComponent<Health>(entity));
+}
+
+TEST_CASE_METHOD(SceneFixture, "hasComponent finds nothing on null and on an entity that no longer exists", "[Scene]")
+{
+    const entt::entity entity = create(CHILD_TRANSFORM);
+    m_scene.addComponent<PlayerTag>(entity);
+    m_scene.destroy(entity);
+
+    CHECK_FALSE(m_scene.hasComponent<PlayerTag>(entity));
+    CHECK_FALSE(m_scene.hasComponent<Components::Transform>(entity));
+    CHECK_FALSE(m_scene.hasComponent<PlayerTag>(entt::null));
 }
 
 TEST_CASE_METHOD(SceneFixture, "clear removes every entity and leaves a scene that works as new", "[Scene]")

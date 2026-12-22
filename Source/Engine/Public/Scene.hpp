@@ -32,6 +32,7 @@
 #include <memory>
 #include <source_location>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace Hellfire::Engine
@@ -117,6 +118,14 @@ public:
         verifyStructuralAccess();
 
         return m_registry.try_get<T>(handle);
+    }
+
+    template<typename T>
+    [[nodiscard]] bool hasComponent(entt::entity handle) noexcept
+    {
+        verifyStructuralAccess();
+
+        return m_registry.all_of<T>(handle);
     }
 
 #if defined(HELLFIRE_EDITOR)

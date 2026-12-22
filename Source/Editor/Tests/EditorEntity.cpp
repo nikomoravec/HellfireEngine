@@ -118,8 +118,10 @@ TEST_CASE_METHOD(EditorEntityFixture, "EditorEntities are equal only for the sam
 TEST_CASE_METHOD(EditorEntityFixture, "Component access goes to the entity in its scene", "[EditorEntity]")
 {
     const EditorEntity entity = create();
+    CHECK_FALSE(entity.hasComponent<Health>());
 
     entity.addComponent<Health>(7);
+    CHECK(entity.hasComponent<Health>());
     CHECK(entity.getComponent<Health>()->value() == 7);
     CHECK(m_scene.getComponent<Health>(entity.handle())->value() == 7);
 
@@ -127,6 +129,7 @@ TEST_CASE_METHOD(EditorEntityFixture, "Component access goes to the entity in it
     CHECK(m_scene.getComponent<const Engine::Components::Transform>(entity.handle())->position() == glm::dvec3{3.0});
 
     entity.removeComponent<Health>();
+    CHECK_FALSE(entity.hasComponent<Health>());
     CHECK(entity.getComponent<Health>() == nullptr);
     CHECK(m_messages.empty());
 }

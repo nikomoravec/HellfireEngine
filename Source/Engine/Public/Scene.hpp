@@ -10,7 +10,6 @@
 #include "ConstructibleFromInitializerList.hpp"
 #include "EntityReference.hpp"
 #include "Input.hpp"
-#include "Math/Rotator.hpp"
 #include "NoCopyNoMove.hpp"
 #include "SceneCommandBuffersExecutor.hpp"
 #include "SystemBase.hpp"
@@ -23,7 +22,6 @@
 #include "entt/entity/fwd.hpp"
 #include "entt/entity/registry.hpp"
 #include "entt/fwd.hpp"
-#include "glm/ext/vector_double3.hpp"
 
 #include <algorithm>
 #include <chrono>

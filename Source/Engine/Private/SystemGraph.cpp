@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <iterator>
 #include <memory>
-#include <new>
 #include <ranges>
 #include <vector>
 

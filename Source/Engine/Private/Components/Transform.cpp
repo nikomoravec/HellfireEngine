@@ -8,7 +8,6 @@
 #include "glm/gtc/quaternion.hpp"
 #include "glm/gtc/type_ptr.hpp"
 #include "glm/gtx/component_wise.hpp"
-#include "glm/matrix.hpp"
 
 #include <algorithm>
 #include <cmath>

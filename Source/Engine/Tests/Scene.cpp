@@ -444,6 +444,25 @@ TEST_CASE_METHOD(SceneFixture, "destroy by entt::entity destroys the entity and 
     CHECK(m_scene.resolve(uuid) == entt::null);
 }
 
+TEST_CASE_METHOD(SceneFixture, "destroy destroys every branch of the subtree", "[Scene]")
+{
+    const entt::entity root = create(PARENT_TRANSFORM);
+    const entt::entity firstChild = create(CHILD_TRANSFORM);
+    const entt::entity secondChild = create(CHILD_TRANSFORM);
+    const entt::entity grandchild = create(CHILD_TRANSFORM);
+    m_scene.attach(firstChild, root, AttachRule::KEEP_LOCAL);
+    m_scene.attach(secondChild, root, AttachRule::KEEP_LOCAL);
+    m_scene.attach(grandchild, secondChild, AttachRule::KEEP_LOCAL);
+    const UUIDv4 secondChildUUID = uuidOf(secondChild);
+
+    m_scene.destroy(root);
+
+    CHECK_FALSE(m_scene.isValid(firstChild));
+    CHECK_FALSE(m_scene.isValid(secondChild));
+    CHECK_FALSE(m_scene.isValid(grandchild));
+    CHECK(m_scene.resolve(secondChildUUID) == entt::null);
+}
+
 TEST_CASE_METHOD(SceneFixture, "addComponent and removeComponent change a live entity and report one that no longer exists", "[Scene]")
 {
     const entt::entity entity = create(CHILD_TRANSFORM);
@@ -629,19 +648,23 @@ TEST_CASE_METHOD(SceneFixture, "attach and detach with KEEP_LOCAL move the world
     const entt::entity child = create(CHILD_TRANSFORM);
     const entt::entity firstGrandchild = create(OTHER_PARENT_TRANSFORM);
     const entt::entity secondGrandchild = create(PARENT_TRANSFORM);
+    const entt::entity greatGrandchild = create(CHILD_TRANSFORM);
     m_scene.attach(firstGrandchild, child, AttachRule::KEEP_LOCAL);
     m_scene.attach(secondGrandchild, child, AttachRule::KEEP_LOCAL);
+    m_scene.attach(greatGrandchild, firstGrandchild, AttachRule::KEEP_LOCAL);
 
     m_scene.attach(child, parent, AttachRule::KEEP_LOCAL);
 
     CHECK(Matrix::distance(worldOf(child), PARENT_TRANSFORM.model() * CHILD_TRANSFORM.model()) < TOLERANCE);
     CHECK(Matrix::distance(worldOf(firstGrandchild), PARENT_TRANSFORM.model() * CHILD_TRANSFORM.model() * OTHER_PARENT_TRANSFORM.model()) < TOLERANCE);
+    CHECK(Matrix::distance(worldOf(greatGrandchild), PARENT_TRANSFORM.model() * CHILD_TRANSFORM.model() * OTHER_PARENT_TRANSFORM.model() * CHILD_TRANSFORM.model()) < TOLERANCE);
     CHECK(Matrix::distance(worldOf(secondGrandchild), PARENT_TRANSFORM.model() * CHILD_TRANSFORM.model() * PARENT_TRANSFORM.model()) < TOLERANCE);
 
     m_scene.detach(child, AttachRule::KEEP_LOCAL);
 
     CHECK(Matrix::distance(worldOf(child), CHILD_TRANSFORM.model()) < TOLERANCE);
     CHECK(Matrix::distance(worldOf(firstGrandchild), CHILD_TRANSFORM.model() * OTHER_PARENT_TRANSFORM.model()) < TOLERANCE);
+    CHECK(Matrix::distance(worldOf(greatGrandchild), CHILD_TRANSFORM.model() * OTHER_PARENT_TRANSFORM.model() * CHILD_TRANSFORM.model()) < TOLERANCE);
     CHECK(Matrix::distance(worldOf(secondGrandchild), CHILD_TRANSFORM.model() * PARENT_TRANSFORM.model()) < TOLERANCE);
 }
 
@@ -741,6 +764,17 @@ TEST_CASE_METHOD(SceneFixture, "emplaceSystem reports a system that is already r
     CHECK(otherCalls.empty());
     CHECK(m_messages.size() == 1u);
     CHECK(wasLogged("is already registered"));
+}
+
+TEST_CASE_METHOD(SceneFixture, "A system added after the first update runs from the next update on", "[Scene]")
+{
+    std::vector<Call> calls;
+    update();
+    m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
+
+    update();
+
+    CHECK(calls.size() == 1u);
 }
 
 TEST_CASE_METHOD(SceneFixture, "update runs the fixed steps, then UPDATE, then POST_UPDATE", "[Scene]")
@@ -1089,6 +1123,8 @@ TEST_CASE_METHOD(SceneFixture, "clear removes every entity and leaves a scene th
 
     m_scene.clear();
 
+    CHECK_FALSE(m_scene.isValid(parent));
+    CHECK_FALSE(m_scene.isValid(child));
     CHECK(m_scene.resolve(parentUUID) == entt::null);
     const entt::entity entity = create(CHILD_TRANSFORM);
     REQUIRE(entity != entt::null);

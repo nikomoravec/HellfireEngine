@@ -313,6 +313,14 @@ public:
 
         return children;
     }
+
+    [[nodiscard]] std::vector<entt::entity> roots() const noexcept
+    {
+        std::vector<entt::entity> roots;
+        forEachRoot([&roots](entt::entity root) { roots.push_back(root); });
+
+        return roots;
+    }
 };
 
 class ArgumentSystem final : public System<ArgumentSystem, SystemUpdatePhase::UPDATE>
@@ -719,6 +727,19 @@ TEST_CASE_METHOD(SystemFixture, "forEachChild visits nothing for null and for an
     CHECK(system->childrenOf(entt::null).empty());
 }
 
+TEST_CASE_METHOD(SystemFixture, "forEachRoot visits only the root entities in their order", "[System]")
+{
+    const auto system = SystemBase::create<ChildListingSystem>(m_scene);
+    CHECK(system->roots().empty());
+
+    const entt::entity first = m_scene.instantiate(Components::Transform{});
+    const entt::entity child = m_scene.instantiate(Components::Transform{});
+    const entt::entity second = m_scene.instantiate(Components::Transform{});
+    m_scene.attach(child, first, AttachRule::KEEP_LOCAL);
+
+    CHECK(system->roots() == std::vector<entt::entity>{first, second});
+}
+
 #if defined(HELLFIRE_EDITOR)
 TEST_CASE_METHOD(SystemFixture, "forEachChild skips a child marked as removed and still visits the children after it", "[System]")
 {
@@ -738,6 +759,21 @@ TEST_CASE_METHOD(SystemFixture, "forEachChild skips a child marked as removed an
     m_scene.restoreRemoved(marked);
 
     CHECK(system->childrenOf(parent) == std::vector<entt::entity>{first, marked, last});
+}
+
+TEST_CASE_METHOD(SystemFixture, "forEachRoot skips a root marked as removed and still visits the roots after it", "[System]")
+{
+    const entt::entity first = m_scene.instantiate(Components::Transform{});
+    const entt::entity marked = m_scene.instantiate(Components::Transform{});
+    const entt::entity last = m_scene.instantiate(Components::Transform{});
+    m_scene.markAsRemoved(marked);
+    const auto system = SystemBase::create<ChildListingSystem>(m_scene);
+
+    CHECK(system->roots() == std::vector<entt::entity>{first, last});
+
+    m_scene.restoreRemoved(marked);
+
+    CHECK(system->roots() == std::vector<entt::entity>{first, marked, last});
 }
 
 TEST_CASE_METHOD(SystemFixture, "A view does not see entities marked as removed", "[System]")

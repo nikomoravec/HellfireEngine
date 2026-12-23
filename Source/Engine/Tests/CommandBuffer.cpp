@@ -145,6 +145,23 @@ private:
     std::vector<bool>& m_aligned;
 };
 
+class AddressCommand final
+{
+public:
+    explicit AddressCommand(std::vector<const AddressCommand*>& addresses) noexcept
+        : m_addresses(addresses)
+    {
+    }
+
+    void apply(Scene&) noexcept
+    {
+        m_addresses.push_back(this);
+    }
+
+private:
+    std::vector<const AddressCommand*>& m_addresses;
+};
+
 class TextCommand final
 {
 public:
@@ -321,10 +338,12 @@ TEST_CASE_METHOD(CommandBufferFixture, "Commands that do not fit into the rest o
 TEST_CASE_METHOD(CommandBufferFixture, "Blocks are reused after applying without corrupting new commands", "[CommandBuffer]")
 {
     constexpr uint32_t COMMAND_COUNT = 2 * CommandBuffer::BLOCK_SIZE / sizeof(LargeCommand);
+    std::vector<const AddressCommand*> addresses;
     std::vector<uint32_t> log;
 
     for (uint32_t round = 0; round < 3; round++)
     {
+        commands().emplaceCommand<AddressCommand>(addresses);
         for (uint32_t value = 0; value < COMMAND_COUNT; value++)
         {
             commands().emplaceCommand<LargeCommand>(log, round * COMMAND_COUNT + value);
@@ -335,6 +354,9 @@ TEST_CASE_METHOD(CommandBufferFixture, "Blocks are reused after applying without
     std::vector<uint32_t> expected(3 * COMMAND_COUNT);
     std::iota(expected.begin(), expected.end(), 0u);
     CHECK(log == expected);
+    REQUIRE(addresses.size() == 3u);
+    CHECK(addresses[1] == addresses[0]);
+    CHECK(addresses[2] == addresses[0]);
 }
 
 TEST_CASE_METHOD(CommandBufferFixture, "Every command is placed at its own alignment even after a smaller command", "[CommandBuffer]")

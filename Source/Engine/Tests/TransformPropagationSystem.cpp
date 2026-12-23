@@ -295,6 +295,24 @@ TEST_CASE_METHOD(TransformPropagationFixture, "Reattaching an entity recomputes 
     CHECK(Matrix::distance(globalOf(child).matrix(), GRANDCHILD_TRANSFORM.model() * CHILD_TRANSFORM.model()) < TOLERANCE);
 }
 
+TEST_CASE_METHOD(TransformPropagationFixture, "attach leaves nothing in the subtree for the next propagation to recompute", "[TransformPropagationSystem]")
+{
+    const entt::entity root = create(PARENT_TRANSFORM);
+    const entt::entity child = create(CHILD_TRANSFORM);
+    const entt::entity grandchild = create(GRANDCHILD_TRANSFORM);
+    m_scene.attach(grandchild, child, AttachRule::KEEP_LOCAL);
+    transformOf(child).setPosition(glm::dvec3{1.0, 0.0, 0.0});
+    transformOf(grandchild).setPosition(glm::dvec3{2.0, 0.0, 0.0});
+    m_scene.attach(child, root, AttachRule::KEEP_LOCAL);
+    const uint32_t childVersion = globalOf(child).version();
+    const uint32_t grandchildVersion = globalOf(grandchild).version();
+
+    propagate();
+
+    CHECK(globalOf(child).version() == childVersion);
+    CHECK(globalOf(grandchild).version() == grandchildVersion);
+}
+
 TEST_CASE_METHOD(TransformPropagationFixture, "Ranges that together cover the work compute every root exactly once", "[TransformPropagationSystem]")
 {
     std::vector<entt::entity> roots;

@@ -116,7 +116,6 @@ class TinyCommand final
 public:
     explicit TinyCommand(uint32_t& count) noexcept
         : m_count(count)
-        , m_byte(std::byte{0x5A})
     {
     }
 
@@ -127,7 +126,6 @@ public:
 
 private:
     uint32_t& m_count;
-    std::byte m_byte;
 };
 
 class alignas(16) AlignedCommand final

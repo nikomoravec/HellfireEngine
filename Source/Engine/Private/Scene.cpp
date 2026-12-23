@@ -208,7 +208,7 @@ entt::entity Scene::createEntityHandle(const UUIDv4& uuid, const Components::Tra
 
     m_registry.emplace<Components::EntityUUID>(handle, uuid);
     m_registry.emplace<Components::Transform>(handle, transform);
-    m_registry.emplace<Components::GlobalTransform>(handle, transform.model());
+    m_registry.emplace<Components::GlobalTransform>(handle);
     m_registry.emplace<Components::Hierarchy>(handle);
 
     link(handle, entt::null, entt::null);

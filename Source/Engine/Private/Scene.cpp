@@ -164,12 +164,41 @@ glm::dmat4 Scene::computeGlobalMatrix(entt::entity handle) const noexcept
 
 void Scene::updateGlobalTransforms(entt::entity root) noexcept
 {
-    forEachInSubtree(root, [this](entt::entity entity) {
+    glm::dmat4 parentMatrix = computeGlobalMatrix(m_registry.get<Components::Hierarchy>(root).parent());
+    entt::entity entity = root;
+    while (true)
+    {
+        const Components::Hierarchy* hierarchy = &m_registry.get<Components::Hierarchy>(entity);
+        if (entity != root)
+        {
+            parentMatrix = m_registry.get<Components::GlobalTransform>(hierarchy->parent()).m_matrix;
+        }
+
+        const Components::Transform& transform = m_registry.get<Components::Transform>(entity);
         Components::GlobalTransform& globalTransform = m_registry.get<Components::GlobalTransform>(entity);
-        globalTransform.m_matrix = computeGlobalMatrix(entity);
-        globalTransform.m_sourceVersion = m_registry.get<Components::Transform>(entity).version();
+        globalTransform.m_matrix = parentMatrix * transform.model();
+        globalTransform.m_sourceVersion = transform.version();
         globalTransform.m_version++;
-    });
+
+        if (hierarchy->firstChild() != entt::null)
+        {
+            entity = hierarchy->firstChild();
+            continue;
+        }
+
+        while (entity != root && hierarchy->nextSibling() == entt::null)
+        {
+            entity = hierarchy->parent();
+            hierarchy = &m_registry.get<Components::Hierarchy>(entity);
+        }
+
+        if (entity == root)
+        {
+            return;
+        }
+
+        entity = hierarchy->nextSibling();
+    }
 }
 
 entt::entity Scene::createEntityHandle(const UUIDv4& uuid, const Components::Transform& transform)

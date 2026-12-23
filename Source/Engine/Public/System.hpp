@@ -122,20 +122,36 @@ protected:
         const auto& hierarchies = storage<const Hierarchy>();
         HELLFIRE_VERIFY_RETURN_VOID(hierarchies.contains(parent), "Cannot walk the children of an entity that no longer exists");
 
-        for (entt::entity child = hierarchies.get(parent).firstChild(); child != entt::null; child = hierarchies.get(child).nextSibling())
+        forEachSibling(hierarchies.get(parent).firstChild(), callback);
+    }
+
+    template<std::invocable<entt::entity> Callback>
+    void forEachRoot(Callback&& callback) const noexcept
+    {
+        using Hierarchy = ::Hellfire::Engine::Components::Hierarchy;
+        static_assert(AccessibleBySystem<const Hierarchy, Components...>, "Declare const Hierarchy to walk the roots of the scene");
+
+        forEachSibling(m_scene->roots().firstChild(), callback);
+    }
+
+private:
+    template<std::invocable<entt::entity> Callback>
+    void forEachSibling(entt::entity first, Callback&& callback) const noexcept
+    {
+        const auto& hierarchies = storage<const ::Hellfire::Engine::Components::Hierarchy>();
+        for (entt::entity entity = first; entity != entt::null; entity = hierarchies.get(entity).nextSibling())
         {
 #if defined(HELLFIRE_EDITOR)
-            if (m_scene->isMarkedAsRemoved(child))
+            if (m_scene->isMarkedAsRemoved(entity))
             {
                 continue;
             }
 #endif
 
-            callback(child);
+            callback(entity);
         }
     }
 
-private:
     System() noexcept : SystemBase(entt::type_hash<Derived>::value(), Phase)
     {
         static_assert(std::is_final_v<Derived>, "A system must be final so its type alone identifies it");

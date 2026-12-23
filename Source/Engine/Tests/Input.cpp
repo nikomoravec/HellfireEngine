@@ -205,8 +205,12 @@ TEST_CASE("releaseAll makes every held key and mouse button Up and nothing else"
     Input input{};
     input.pressKey(Input::Key::W);
     input.pressKey(Input::Key::LEFT_SHIFT);
+    input.pressKey(Input::Key::Q);
     input.pressMouseButton(Input::MouseButton::RIGHT);
+    input.pressMouseButton(Input::MouseButton::LEFT);
     input.beginFrame();
+    input.releaseKey(Input::Key::Q);
+    input.releaseMouseButton(Input::MouseButton::LEFT);
 
     input.releaseAll();
 
@@ -214,9 +218,11 @@ TEST_CASE("releaseAll makes every held key and mouse button Up and nothing else"
     CHECK(Count::matching(input, &Input::getMouseButton) == 0);
     CHECK(input.getKeyUp(Input::Key::W));
     CHECK(input.getKeyUp(Input::Key::LEFT_SHIFT));
-    CHECK(Count::matching(input, &Input::getKeyUp) == 2);
+    CHECK(input.getKeyUp(Input::Key::Q));
+    CHECK(Count::matching(input, &Input::getKeyUp) == 3);
     CHECK(input.getMouseButtonUp(Input::MouseButton::RIGHT));
-    CHECK(Count::matching(input, &Input::getMouseButtonUp) == 1);
+    CHECK(input.getMouseButtonUp(Input::MouseButton::LEFT));
+    CHECK(Count::matching(input, &Input::getMouseButtonUp) == 2);
 }
 
 TEST_CASE("moveMouse keeps the latest position and accumulates the delta over a frame", "[Input]")
@@ -316,6 +322,8 @@ TEST_CASE("accumulate keeps every press and release of several frames until the 
     frame.beginFrame();
     frame.releaseKey(Input::Key::SPACE);
     frame.releaseMouseButton(Input::MouseButton::RIGHT);
+    accumulated.accumulate(frame);
+    frame.beginFrame();
 
     accumulated.accumulate(frame);
 

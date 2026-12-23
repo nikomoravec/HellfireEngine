@@ -172,6 +172,66 @@ private:
     bool m_metOthers;
 };
 
+class CollectingSystem final : public System<CollectingSystem, SystemUpdatePhase::UPDATE, PositionComponent>
+{
+public:
+    CollectingSystem() noexcept
+        : System()
+        , m_nextCount(0)
+        , m_collectedCount(0)
+    {
+    }
+
+    void collects(uint32_t count) noexcept
+    {
+        m_nextCount = count;
+    }
+
+    void tick(const Time&, const Input&, CommandBuffer&) noexcept override
+    {
+        m_collectedCount = m_nextCount;
+    }
+
+    [[nodiscard]] uint32_t collectedCount() const noexcept
+    {
+        return m_collectedCount;
+    }
+
+private:
+    uint32_t m_nextCount;
+    uint32_t m_collectedCount;
+};
+
+class ProcessingSystem final : public System<ProcessingSystem, SystemUpdatePhase::UPDATE, const PositionComponent>
+{
+public:
+    explicit ProcessingSystem(const CollectingSystem& collector) noexcept
+        : System()
+        , m_collector(collector)
+        , m_processedCount(0)
+    {
+    }
+
+    uint32_t workSize() const noexcept override
+    {
+        return m_collector.collectedCount();
+    }
+
+    void tickRange(const Time&, const Input&, CommandBuffer&, uint32_t first, uint32_t last) noexcept override
+    {
+        m_processedCount.fetch_add(last - first);
+    }
+
+    [[nodiscard]] uint32_t takeProcessedCount() noexcept
+    {
+        return m_processedCount.exchange(0);
+    }
+
+private:
+    const CollectingSystem& m_collector;
+    std::atomic<uint32_t> m_processedCount;
+};
+
 class RecordingOutput final : public LogOutput
 {
 public:
@@ -312,6 +372,25 @@ TEST_CASE_METHOD(SystemGraphFixture, "A system without work is not ticked and st
     CHECK(idleSystem.ranges().empty());
     CHECK(waitingSystem.ranges().size() == 1u);
     CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(SystemGraphFixture, "A system is asked for its work size after the systems it waits for have run", "[SystemGraph]")
+{
+    auto collectingSystem = SystemBase::create<CollectingSystem>(m_scene);
+    CollectingSystem& collector = *collectingSystem;
+    m_systems.push_back(std::move(collectingSystem));
+    auto processingSystem = SystemBase::create<ProcessingSystem>(m_scene, collector);
+    ProcessingSystem& processor = *processingSystem;
+    m_systems.push_back(std::move(processingSystem));
+
+    for (const uint32_t count : {100u, 10u, 0u, 50u})
+    {
+        collector.collects(count);
+
+        run();
+
+        CHECK(processor.takeProcessedCount() == count);
+    }
 }
 
 TEST_CASE_METHOD(SystemGraphFixture, "Systems that access a resource another system writes run in the order they were added", "[SystemGraph]")

@@ -101,6 +101,8 @@ public:
         static_assert(!std::same_as<T, Components::GlobalTransform>, "GlobalTransform is permanent and can not be deleted");
         static_assert(!std::same_as<T, Components::EntityUUID>, "EntityUUID component is permanent and can not be deleted");
 
+        static_assert(!std::same_as<T, entt::entity>, "An entity is not a component, call destroy to delete it");
+
         verifyStructuralAccess();
 
         HELLFIRE_VERIFY_RETURN_VOID(isValid(handle), "Cannot remove {} from an entity that no longer exists", entt::type_name<T>::value());

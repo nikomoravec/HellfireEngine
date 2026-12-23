@@ -19,11 +19,32 @@ namespace Hellfire::Engine
 {
 class alignas(CACHE_LINE_SIZE) SystemGraph::Node final : public enki::ITaskSet
 {
+    class Preparation final : public enki::ICompletable
+    {
+    public:
+        explicit Preparation(Node& node) noexcept
+            : m_node(node)
+        {
+        }
+
+    private:
+        void OnDependenciesComplete(enki::TaskScheduler* scheduler, uint32_t threadNumber) override
+        {
+            m_node.m_SetSize = m_node.m_system->workSize();
+            enki::ICompletable::OnDependenciesComplete(scheduler, threadNumber);
+        }
+
+    private:
+        Node& m_node;
+    };
+
 public:
     Node() noexcept
         : m_system(nullptr)
         , m_index(0)
         , m_dependencies()
+        , m_preparation(*this)
+        , m_preparationDependency()
         , m_time(nullptr)
         , m_input(nullptr)
         , m_commandBuffers()
@@ -60,7 +81,11 @@ public:
         m_commandBuffers = commandBuffers;
 
         // enkiTS completes an empty set without calling ExecuteRange and still releases its dependents
-        m_SetSize = m_system->workSize();
+        if (isRoot())
+        {
+            m_SetSize = m_system->workSize();
+        }
+
         m_MinRange = std::max(m_system->minimumRangeSize(), 1u);
     }
 
@@ -69,7 +94,12 @@ public:
         m_dependencies = dependencies;
         for (std::size_t index = 0; index < parents.size(); index++)
         {
-            SetDependency(m_dependencies[index], parents[index]);
+            m_preparation.SetDependency(m_dependencies[index], parents[index]);
+        }
+
+        if (!isRoot())
+        {
+            SetDependency(m_preparationDependency, &m_preparation);
         }
     }
 
@@ -82,6 +112,8 @@ private:
     SystemBase* m_system;
     uint32_t m_index;
     std::span<enki::Dependency> m_dependencies;
+    Preparation m_preparation;
+    enki::Dependency m_preparationDependency;
     const Time* m_time;
     const Input* m_input;
     std::span<CommandBuffer> m_commandBuffers;

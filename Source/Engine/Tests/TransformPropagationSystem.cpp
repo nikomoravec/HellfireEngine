@@ -229,6 +229,43 @@ TEST_CASE_METHOD(TransformPropagationFixture, "Changing a Transform recomputes i
     CHECK(Matrix::distance(globalOf(grandchild).matrix(), PARENT_TRANSFORM.model() * movedChild.model() * GRANDCHILD_TRANSFORM.model()) < TOLERANCE);
 }
 
+TEST_CASE_METHOD(TransformPropagationFixture, "Changing a Transform recomputes only its own branch among siblings", "[TransformPropagationSystem]")
+{
+    const entt::entity root = create(PARENT_TRANSFORM);
+    const entt::entity firstChild = create(CHILD_TRANSFORM);
+    const entt::entity grandchild = create(GRANDCHILD_TRANSFORM);
+    const entt::entity secondChild = create(CHILD_TRANSFORM);
+    m_scene.attach(firstChild, root, AttachRule::KEEP_LOCAL);
+    m_scene.attach(grandchild, firstChild, AttachRule::KEEP_LOCAL);
+    m_scene.attach(secondChild, root, AttachRule::KEEP_LOCAL);
+    propagate();
+    const uint32_t firstChildVersion = globalOf(firstChild).version();
+    const uint32_t grandchildVersion = globalOf(grandchild).version();
+    const uint32_t secondChildVersion = globalOf(secondChild).version();
+
+    transformOf(grandchild).setPosition(glm::dvec3{1.0, 0.0, 0.0});
+    propagate();
+
+    CHECK(globalOf(firstChild).version() == firstChildVersion);
+    CHECK(globalOf(grandchild).version() == grandchildVersion + 1);
+    CHECK(globalOf(secondChild).version() == secondChildVersion);
+
+    transformOf(firstChild).setPosition(glm::dvec3{2.0, 0.0, 0.0});
+    propagate();
+
+    CHECK(globalOf(firstChild).version() == firstChildVersion + 1);
+    CHECK(globalOf(grandchild).version() == grandchildVersion + 2);
+    CHECK(globalOf(secondChild).version() == secondChildVersion);
+
+    transformOf(secondChild).setPosition(glm::dvec3{3.0, 0.0, 0.0});
+    propagate();
+
+    CHECK(globalOf(firstChild).version() == firstChildVersion + 1);
+    CHECK(globalOf(grandchild).version() == grandchildVersion + 2);
+    CHECK(globalOf(secondChild).version() == secondChildVersion + 1);
+    CHECK(Matrix::distance(globalOf(secondChild).matrix(), PARENT_TRANSFORM.model() * transformOf(secondChild).model()) < TOLERANCE);
+}
+
 TEST_CASE_METHOD(TransformPropagationFixture, "Changing a Transform by assignment is noticed too", "[TransformPropagationSystem]")
 {
     const entt::entity root = create(PARENT_TRANSFORM);

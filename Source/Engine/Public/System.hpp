@@ -116,7 +116,7 @@ protected:
     template<std::invocable<entt::entity> Callback>
     void forEachChild(entt::entity parent, Callback&& callback) const noexcept
     {
-        using Hierarchy = ::Hellfire::Engine::Components::Hierarchy;
+        using Hierarchy = ::Hellfire::Engine::Hierarchy;
         static_assert(AccessibleBySystem<const Hierarchy, Components...>, "Declare const Hierarchy to walk the children of an entity");
 
         const auto& hierarchies = storage<const Hierarchy>();
@@ -128,7 +128,7 @@ protected:
     template<std::invocable<entt::entity> Callback>
     void forEachRoot(Callback&& callback) const noexcept
     {
-        using Hierarchy = ::Hellfire::Engine::Components::Hierarchy;
+        using Hierarchy = ::Hellfire::Engine::Hierarchy;
         static_assert(AccessibleBySystem<const Hierarchy, Components...>, "Declare const Hierarchy to walk the roots of the scene");
 
         forEachSibling(m_scene->roots().firstChild(), callback);
@@ -138,7 +138,7 @@ private:
     template<std::invocable<entt::entity> Callback>
     void forEachSibling(entt::entity first, Callback&& callback) const noexcept
     {
-        const auto& hierarchies = storage<const ::Hellfire::Engine::Components::Hierarchy>();
+        const auto& hierarchies = storage<const ::Hellfire::Engine::Hierarchy>();
         for (entt::entity entity = first; entity != entt::null; entity = hierarchies.get(entity).nextSibling())
         {
 #if defined(HELLFIRE_EDITOR)
@@ -155,10 +155,10 @@ private:
     System() noexcept : SystemBase(entt::type_hash<Derived>::value(), Phase)
     {
         static_assert(std::is_final_v<Derived>, "A system must be final so its type alone identifies it");
-        static_assert((!std::same_as<Components, ::Hellfire::Engine::Components::Hierarchy> && ...), "Hierarchy component is changed only by Scene, declare const Hierarchy");
-        static_assert((!std::same_as<Components, ::Hellfire::Engine::Components::EntityUUID> && ...), "EntityUUID component is changed only by Scene, declare const EntityUUID");
-        static_assert((!std::same_as<Components, ::Hellfire::Engine::Components::GlobalTransform> && ...) || std::same_as<Derived, TransformPropagationSystem<Phase>>, "GlobalTransform component is changed only by TransformPropagationSystem, declare const GlobalTransform");
-        static_assert((!std::same_as<Components, ::Hellfire::Engine::Components::Transform> && ...) || (Phase != SystemUpdatePhase::POST_FIXED_UPDATE && Phase != SystemUpdatePhase::POST_UPDATE), "Transform component is already propagated in a POST phase, declare const Transform");
+        static_assert((!std::same_as<Components, ::Hellfire::Engine::Hierarchy> && ...), "Hierarchy component is changed only by Scene, declare const Hierarchy");
+        static_assert((!std::same_as<Components, ::Hellfire::Engine::EntityUUID> && ...), "EntityUUID component is changed only by Scene, declare const EntityUUID");
+        static_assert((!std::same_as<Components, ::Hellfire::Engine::GlobalTransform> && ...) || std::same_as<Derived, TransformPropagationSystem<Phase>>, "GlobalTransform component is changed only by TransformPropagationSystem, declare const GlobalTransform");
+        static_assert((!std::same_as<Components, ::Hellfire::Engine::Transform> && ...) || (Phase != SystemUpdatePhase::POST_FIXED_UPDATE && Phase != SystemUpdatePhase::POST_UPDATE), "Transform component is already propagated in a POST phase, declare const Transform");
         static_assert(std::is_same_v<decltype(&Derived::workSize), decltype(&SystemBase::workSize)> == std::is_same_v<decltype(&Derived::tickRange), decltype(&SystemBase::tickRange)>, "Override workSize and tickRange together");
         static_assert(std::is_same_v<decltype(&Derived::tick), decltype(&SystemBase::tick)> != std::is_same_v<decltype(&Derived::tickRange), decltype(&SystemBase::tickRange)>, "Override either tick or the workSize and tickRange pair");
     }

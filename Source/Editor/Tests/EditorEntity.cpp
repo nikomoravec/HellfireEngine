@@ -2,8 +2,8 @@
 #include "Logger.hpp"
 #include "Scene.hpp"
 
-#include "Components/EntityUUID.hpp"
-#include "Components/Transform.hpp"
+#include "EntityUUID.hpp"
+#include "Transform.hpp"
 
 #include "catch2/catch_test_macros.hpp"
 #include "glm/ext/vector_double3.hpp"
@@ -65,7 +65,7 @@ public:
 protected:
     EditorEntity create() noexcept
     {
-        return EditorEntity{m_scene, m_scene.instantiate(Engine::Components::Transform{})};
+        return EditorEntity{m_scene, m_scene.instantiate(Engine::Transform{})};
     }
 
     [[nodiscard]] bool wasLogged(const std::string& text) const noexcept
@@ -80,14 +80,14 @@ protected:
 
 TEST_CASE_METHOD(EditorEntityFixture, "An EditorEntity wraps an entity of a scene", "[EditorEntity]")
 {
-    const entt::entity handle = m_scene.instantiate(Engine::Components::Transform{});
+    const entt::entity handle = m_scene.instantiate(Engine::Transform{});
 
     const EditorEntity entity{m_scene, handle};
 
     CHECK(entity.handle() == handle);
     CHECK(&entity.scene() == &m_scene);
     CHECK(entity.isValid());
-    CHECK(entity.uuid() == m_scene.getComponent<const Engine::Components::EntityUUID>(handle)->value());
+    CHECK(entity.uuid() == m_scene.getComponent<const Engine::EntityUUID>(handle)->value());
     CHECK(m_scene.resolve(entity.uuid()) == handle);
     CHECK(m_messages.empty());
 }
@@ -107,7 +107,7 @@ TEST_CASE_METHOD(EditorEntityFixture, "EditorEntities are equal only for the sam
     Engine::Scene otherScene{};
     const EditorEntity entity = create();
     const EditorEntity other = create();
-    const EditorEntity foreign{otherScene, otherScene.instantiate(Engine::Components::Transform{})};
+    const EditorEntity foreign{otherScene, otherScene.instantiate(Engine::Transform{})};
     REQUIRE(foreign.handle() == entity.handle());
 
     CHECK(entity == EditorEntity{m_scene, entity.handle()});
@@ -125,8 +125,8 @@ TEST_CASE_METHOD(EditorEntityFixture, "Component access goes to the entity in it
     CHECK(entity.getComponent<Health>()->value() == 7);
     CHECK(m_scene.getComponent<Health>(entity.handle())->value() == 7);
 
-    entity.getComponent<Engine::Components::Transform>()->setPosition(glm::dvec3{3.0});
-    CHECK(m_scene.getComponent<const Engine::Components::Transform>(entity.handle())->position() == glm::dvec3{3.0});
+    entity.getComponent<Engine::Transform>()->setPosition(glm::dvec3{3.0});
+    CHECK(m_scene.getComponent<const Engine::Transform>(entity.handle())->position() == glm::dvec3{3.0});
 
     entity.removeComponent<Health>();
     CHECK_FALSE(entity.hasComponent<Health>());
@@ -211,7 +211,7 @@ TEST_CASE_METHOD(EditorEntityFixture, "attach refuses a parent from another scen
 {
     Engine::Scene otherScene{};
     const EditorEntity child = create();
-    const EditorEntity foreignParent{otherScene, otherScene.instantiate(Engine::Components::Transform{})};
+    const EditorEntity foreignParent{otherScene, otherScene.instantiate(Engine::Transform{})};
 
     child.attach(foreignParent, Engine::AttachRule::KEEP_LOCAL);
 

@@ -1,7 +1,7 @@
-#include "Components/GlobalTransform.hpp"
-#include "Components/Transform.hpp"
+#include "GlobalTransform.hpp"
 #include "Logger.hpp"
-#include "Math/Rotator.hpp"
+#include "Rotator.hpp"
+#include "Transform.hpp"
 
 #include "catch2/catch_test_macros.hpp"
 #include "catch2/generators/catch_generators.hpp"
@@ -16,7 +16,7 @@
 #include <memory>
 #include <utility>
 
-namespace Hellfire::Engine::Components::GlobalTransformTests
+namespace Hellfire::Engine::GlobalTransformTests
 {
 constexpr double TOLERANCE = 1e-9;
 constexpr glm::dvec3 POSITION{10.0, -20.0, 30.0};
@@ -248,4 +248,4 @@ TEST_CASE("GlobalTransform operator== compares only the matrix", "[GlobalTransfo
     CHECK(assigned == GlobalTransform{MATRIX});
     CHECK(assigned != GlobalTransform{});
 }
-} // namespace Hellfire::Engine::Components::GlobalTransformTests
+} // namespace Hellfire::Engine::GlobalTransformTests

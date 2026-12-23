@@ -1,6 +1,6 @@
-#include "Components/Transform.hpp"
+#include "Transform.hpp"
 #include "Logger.hpp"
-#include "Math/Rotator.hpp"
+#include "Rotator.hpp"
 #include "StaticOnly.hpp"
 
 #include "catch2/catch_test_macros.hpp"
@@ -21,7 +21,7 @@
 #include <memory>
 #include <utility>
 
-namespace Hellfire::Engine::Components::TransformTests
+namespace Hellfire::Engine::TransformTests
 {
 constexpr double ROUND_TRIP_TOLERANCE = 1e-9;
 constexpr double SNAPPED_ORIENTATION_LIMIT = 0.12;
@@ -442,4 +442,4 @@ TEST_CASE("operator== ignores the version", "[Transform]")
     CHECK(fresh == changed);
     CHECK(changed != Version::transformAt(7, -POSITION));
 }
-} // namespace Hellfire::Engine::Components::TransformTests
+} // namespace Hellfire::Engine::TransformTests

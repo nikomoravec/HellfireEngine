@@ -2,7 +2,7 @@
 
 #include "UUIDv4.hpp"
 
-namespace Hellfire::Engine::Components
+namespace Hellfire::Engine
 {
 class EntityUUID final
 {
@@ -20,4 +20,4 @@ public:
 private:
     UUIDv4 m_value;
 };
-} // namespace Hellfire::Engine::Components
+} // namespace Hellfire::Engine

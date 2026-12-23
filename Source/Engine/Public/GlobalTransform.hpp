@@ -19,8 +19,6 @@ class Scene;
 template<SystemUpdatePhase Phase>
 class TransformPropagationSystem;
 
-namespace Components
-{
 // World-space matrix composed from the entity's Transform and those of its ancestors
 class GlobalTransform final
 {
@@ -102,5 +100,4 @@ private:
 };
 
 static_assert(VersionedComponent<GlobalTransform>);
-} // namespace Components
 } // namespace Hellfire::Engine

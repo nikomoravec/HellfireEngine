@@ -4,9 +4,9 @@
 #include "Scene.hpp"
 #include "SceneCommandBuffersExecutor.hpp"
 
-#include "Components/EntityUUID.hpp"
-#include "Components/Hierarchy.hpp"
-#include "Components/Transform.hpp"
+#include "EntityUUID.hpp"
+#include "Hierarchy.hpp"
+#include "Transform.hpp"
 
 #include "catch2/catch_test_macros.hpp"
 #include "catch2/generators/catch_generators.hpp"
@@ -21,7 +21,7 @@
 
 namespace Hellfire::Engine::SceneCommandsTests
 {
-constexpr Components::Transform TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{10.0, 20.0, 30.0}, glm::dvec3{2.0}};
+constexpr Transform TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{10.0, 20.0, 30.0}, glm::dvec3{2.0}};
 
 class RecordingOutput final : public LogOutput
 {
@@ -106,12 +106,12 @@ protected:
 
     UUIDv4 uuidOf(entt::entity entity) noexcept
     {
-        return m_scene.getComponent<const Components::EntityUUID>(entity)->value();
+        return m_scene.getComponent<const EntityUUID>(entity)->value();
     }
 
     entt::entity parentOf(entt::entity entity) noexcept
     {
-        return m_scene.getComponent<const Components::Hierarchy>(entity)->parent();
+        return m_scene.getComponent<const Hierarchy>(entity)->parent();
     }
 
     [[nodiscard]] bool wasLogged(const std::string& text) const noexcept
@@ -144,7 +144,7 @@ TEST_CASE_METHOD(SceneCommandsFixture, "InstantiateCommand creates a root entity
 
     const entt::entity entity = m_scene.resolve(uuid);
     REQUIRE(entity != entt::null);
-    CHECK(*m_scene.getComponent<const Components::Transform>(entity) == TRANSFORM);
+    CHECK(*m_scene.getComponent<const Transform>(entity) == TRANSFORM);
     CHECK(uuidOf(entity) == uuid);
     CHECK(parentOf(entity) == entt::null);
     CHECK(m_messages.empty());
@@ -154,11 +154,11 @@ TEST_CASE_METHOD(SceneCommandsFixture, "InstantiateCommand with a UUID already i
 {
     const UUIDv4 uuid = commands().generateUUID();
     commands().emplaceCommand<InstantiateCommand>(uuid, TRANSFORM);
-    commands().emplaceCommand<InstantiateCommand>(uuid, Components::Transform{});
+    commands().emplaceCommand<InstantiateCommand>(uuid, Transform{});
 
     apply();
 
-    CHECK(*m_scene.getComponent<const Components::Transform>(m_scene.resolve(uuid)) == TRANSFORM);
+    CHECK(*m_scene.getComponent<const Transform>(m_scene.resolve(uuid)) == TRANSFORM);
     CHECK(m_messages.size() == 1u);
     CHECK(wasLogged("is already in use"));
 }
@@ -318,7 +318,7 @@ TEST_CASE_METHOD(SceneCommandsFixture, "AttachCommand attaches entities created 
 {
     const UUIDv4 parentUUID = commands().generateUUID();
     const UUIDv4 childUUID = commands().generateUUID();
-    commands().emplaceCommand<InstantiateCommand>(parentUUID, Components::Transform{});
+    commands().emplaceCommand<InstantiateCommand>(parentUUID, Transform{});
     commands().emplaceCommand<InstantiateCommand>(childUUID, TRANSFORM);
     commands().emplaceCommand<AttachCommand>(childUUID, parentUUID, AttachRule::KEEP_LOCAL);
 
@@ -326,7 +326,7 @@ TEST_CASE_METHOD(SceneCommandsFixture, "AttachCommand attaches entities created 
 
     const entt::entity child = m_scene.resolve(childUUID);
     CHECK(parentOf(child) == m_scene.resolve(parentUUID));
-    CHECK(*m_scene.getComponent<const Components::Transform>(child) == TRANSFORM);
+    CHECK(*m_scene.getComponent<const Transform>(child) == TRANSFORM);
     CHECK(m_messages.empty());
 }
 
@@ -369,8 +369,8 @@ TEST_CASE_METHOD(SceneCommandsFixture, "DetachCommand makes the entity a root", 
     apply();
 
     CHECK(parentOf(child) == entt::null);
-    CHECK(m_scene.getComponent<const Components::Hierarchy>(parent)->firstChild() == entt::null);
-    CHECK(*m_scene.getComponent<const Components::Transform>(child) == TRANSFORM);
+    CHECK(m_scene.getComponent<const Hierarchy>(parent)->firstChild() == entt::null);
+    CHECK(*m_scene.getComponent<const Transform>(child) == TRANSFORM);
     CHECK(m_messages.empty());
 }
 
@@ -390,8 +390,8 @@ TEST_CASE_METHOD(SceneCommandsFixture, "The commands of one batch apply in the o
 {
     const UUIDv4 parentUUID = commands().generateUUID();
     const UUIDv4 childUUID = commands().generateUUID();
-    commands().emplaceCommand<InstantiateCommand>(parentUUID, Components::Transform{});
-    commands().emplaceCommand<InstantiateCommand>(childUUID, Components::Transform{});
+    commands().emplaceCommand<InstantiateCommand>(parentUUID, Transform{});
+    commands().emplaceCommand<InstantiateCommand>(childUUID, Transform{});
     commands().emplaceCommand<AttachCommand>(childUUID, parentUUID, AttachRule::KEEP_LOCAL);
     commands().emplaceCommand<DestroyCommand>(parentUUID);
 

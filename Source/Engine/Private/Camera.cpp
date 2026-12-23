@@ -1,5 +1,5 @@
-#include "Components/Camera.hpp"
-#include "Components/GlobalTransform.hpp"
+#include "Camera.hpp"
+#include "GlobalTransform.hpp"
 
 #include "Assertion.hpp"
 
@@ -10,7 +10,7 @@
 
 #include <cmath>
 
-namespace Hellfire::Engine::Components
+namespace Hellfire::Engine
 {
 glm::dmat4 Camera::view(const GlobalTransform& transform) noexcept
 {
@@ -44,4 +44,4 @@ glm::dmat4 Camera::projection(double aspectRatio) const noexcept
         0.0, 0.0, -m_nearPlane / depthRange, 1.0,
         0.0, 0.0, m_nearPlane * m_farPlane / depthRange, 0.0};
 }
-} // namespace Hellfire::Engine::Components
+} // namespace Hellfire::Engine

@@ -5,10 +5,10 @@
 #include "StaticOnly.hpp"
 #include "System.hpp"
 
-#include "Components/EntityUUID.hpp"
-#include "Components/GlobalTransform.hpp"
-#include "Components/Hierarchy.hpp"
-#include "Components/Transform.hpp"
+#include "EntityUUID.hpp"
+#include "GlobalTransform.hpp"
+#include "Hierarchy.hpp"
+#include "Transform.hpp"
 
 #include "TaskScheduler.h"
 #include "catch2/catch_test_macros.hpp"
@@ -43,11 +43,11 @@ using namespace std::chrono_literals;
 
 constexpr uint32_t THREAD_COUNT = 4;
 constexpr double TOLERANCE = 1e-9;
-constexpr Components::Transform PARENT_TRANSFORM{glm::dvec3{10.0, -5.0, 2.0}, Math::Rotator{30.0, 45.0, 60.0}, glm::dvec3{2.0}};
-constexpr Components::Transform OTHER_PARENT_TRANSFORM{glm::dvec3{-3.0, 7.0, 1.0}, Math::Rotator{-20.0, 10.0, 90.0}, glm::dvec3{0.5}};
-constexpr Components::Transform CHILD_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{5.0, -15.0, 25.0}, glm::dvec3{1.0, 2.0, 3.0}};
-constexpr Components::Transform FLAT_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{5.0, -15.0, 25.0}, glm::dvec3{1.0, 2.0, 0.0}};
-constexpr Components::Transform WOUND_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{100.0, 720.0, 30.0}, glm::dvec3{1.0, 2.0, 3.0}};
+constexpr Transform PARENT_TRANSFORM{glm::dvec3{10.0, -5.0, 2.0}, Math::Rotator{30.0, 45.0, 60.0}, glm::dvec3{2.0}};
+constexpr Transform OTHER_PARENT_TRANSFORM{glm::dvec3{-3.0, 7.0, 1.0}, Math::Rotator{-20.0, 10.0, 90.0}, glm::dvec3{0.5}};
+constexpr Transform CHILD_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{5.0, -15.0, 25.0}, glm::dvec3{1.0, 2.0, 3.0}};
+constexpr Transform FLAT_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{5.0, -15.0, 25.0}, glm::dvec3{1.0, 2.0, 0.0}};
+constexpr Transform WOUND_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{100.0, 720.0, 30.0}, glm::dvec3{1.0, 2.0, 3.0}};
 
 class Matrix final : public StaticOnly
 {
@@ -177,7 +177,7 @@ public:
         if (m_uuid.isEmpty())
         {
             m_uuid = commands.generateUUID();
-            commands.emplaceCommand<InstantiateCommand>(m_uuid, Components::Transform{});
+            commands.emplaceCommand<InstantiateCommand>(m_uuid, Transform{});
             return;
         }
 
@@ -339,7 +339,7 @@ public:
     }
 
 protected:
-    entt::entity create(const Components::Transform& transform) noexcept
+    entt::entity create(const Transform& transform) noexcept
     {
         return m_scene.instantiate(UUIDv4::generate(), transform);
     }
@@ -354,24 +354,24 @@ protected:
         update(0ns, Input{});
     }
 
-    const Components::Hierarchy& hierarchyOf(entt::entity entity) noexcept
+    const Hierarchy& hierarchyOf(entt::entity entity) noexcept
     {
-        return *m_scene.getComponent<const Components::Hierarchy>(entity);
+        return *m_scene.getComponent<const Hierarchy>(entity);
     }
 
-    const Components::Transform& transformOf(entt::entity entity) noexcept
+    const Transform& transformOf(entt::entity entity) noexcept
     {
-        return *m_scene.getComponent<const Components::Transform>(entity);
+        return *m_scene.getComponent<const Transform>(entity);
     }
 
     const glm::dmat4& worldOf(entt::entity entity) noexcept
     {
-        return m_scene.getComponent<const Components::GlobalTransform>(entity)->matrix();
+        return m_scene.getComponent<const GlobalTransform>(entity)->matrix();
     }
 
     UUIDv4 uuidOf(entt::entity entity) noexcept
     {
-        return m_scene.getComponent<const Components::EntityUUID>(entity)->value();
+        return m_scene.getComponent<const EntityUUID>(entity)->value();
     }
 
     [[nodiscard]] bool wasLogged(const std::string& text) const noexcept
@@ -405,7 +405,7 @@ TEST_CASE_METHOD(SceneFixture, "instantiate with a nil or used UUID reports it a
     const entt::entity first = m_scene.instantiate(uuid, CHILD_TRANSFORM);
 
     CHECK(m_scene.instantiate(UUIDv4{}, CHILD_TRANSFORM) == entt::null);
-    CHECK(m_scene.instantiate(uuid, Components::Transform{}) == entt::null);
+    CHECK(m_scene.instantiate(uuid, Transform{}) == entt::null);
 
     CHECK(m_scene.resolve(uuid) == first);
     CHECK(m_messages.size() == 2u);
@@ -586,7 +586,7 @@ TEST_CASE_METHOD(SceneFixture, "attach reports an entity or a parent that no lon
 TEST_CASE_METHOD(SceneFixture, "attach with KEEP_WORLD under a parent with a zero scale axis reports it and changes nothing", "[Scene]")
 {
     const glm::dvec3 parentScale = GENERATE(glm::dvec3{0.0, 1.0, 1.0}, glm::dvec3{1.0, 0.0, 1.0}, glm::dvec3{1.0, 1.0, 0.0}, glm::dvec3{0.0});
-    const entt::entity parent = create(Components::Transform{PARENT_TRANSFORM.position(), PARENT_TRANSFORM.rotator(), parentScale});
+    const entt::entity parent = create(Transform{PARENT_TRANSFORM.position(), PARENT_TRANSFORM.rotator(), parentScale});
     const entt::entity child = create(CHILD_TRANSFORM);
 
     m_scene.attach(child, parent, AttachRule::KEEP_WORLD);
@@ -1071,10 +1071,10 @@ TEST_CASE_METHOD(SceneFixture, "getComponent gives writable access to a componen
     const entt::entity withoutHealth = create(CHILD_TRANSFORM);
     m_scene.addComponent<Health>(entity, 3);
 
-    m_scene.getComponent<Components::Transform>(entity)->setPosition(glm::dvec3{9.0});
+    m_scene.getComponent<Transform>(entity)->setPosition(glm::dvec3{9.0});
 
     CHECK(m_scene.getComponent<Health>(entity)->value() == 3);
-    CHECK(m_scene.getComponent<const Components::Transform>(entity)->position() == glm::dvec3{9.0});
+    CHECK(m_scene.getComponent<const Transform>(entity)->position() == glm::dvec3{9.0});
     CHECK(m_scene.getComponent<Health>(withoutHealth) == nullptr);
 
     m_scene.destroy(entity);
@@ -1110,7 +1110,7 @@ TEST_CASE_METHOD(SceneFixture, "hasComponent finds nothing on null and on an ent
     m_scene.destroy(entity);
 
     CHECK_FALSE(m_scene.hasComponent<PlayerTag>(entity));
-    CHECK_FALSE(m_scene.hasComponent<Components::Transform>(entity));
+    CHECK_FALSE(m_scene.hasComponent<Transform>(entity));
     CHECK_FALSE(m_scene.hasComponent<PlayerTag>(entt::null));
 }
 
@@ -1378,7 +1378,7 @@ public:
 
     void tick(const Time&, const Input&, CommandBuffer&) noexcept override
     {
-        static_cast<void>(m_smuggledScene.instantiate(Components::Transform{}));
+        static_cast<void>(m_smuggledScene.instantiate(Transform{}));
     }
 
 private:
@@ -1392,7 +1392,7 @@ public:
     {
         std::set_terminate([] { std::exit(TERMINATE_EXIT_CODE); });
         Scene scene{};
-        std::thread worker{[&scene] { static_cast<void>(scene.instantiate(Components::Transform{})); }};
+        std::thread worker{[&scene] { static_cast<void>(scene.instantiate(Transform{})); }};
         worker.join();
     }
 

@@ -5,8 +5,8 @@
 #include "Scene.hpp"
 #include "UUIDv4.hpp"
 
-#include "Components/EntityUUID.hpp"
-#include "Components/Hierarchy.hpp"
+#include "EntityUUID.hpp"
+#include "Hierarchy.hpp"
 
 #include "entt/entity/entity.hpp"
 
@@ -45,7 +45,7 @@ public:
 
     [[nodiscard]] Engine::UUIDv4 uuid() const noexcept
     {
-        const Engine::Components::EntityUUID* uuid = getComponent<const Engine::Components::EntityUUID>();
+        const Engine::EntityUUID* uuid = getComponent<const Engine::EntityUUID>();
         HELLFIRE_VERIFY_RETURN_VALUE(uuid != nullptr, Engine::UUIDv4{}, "Cannot read the UUID of an entity that no longer exists");
 
         return uuid->value();
@@ -82,32 +82,32 @@ public:
 
     [[nodiscard]] EditorEntity parent() const noexcept
     {
-        return related(&Engine::Components::Hierarchy::parent);
+        return related(&Engine::Hierarchy::parent);
     }
 
     [[nodiscard]] EditorEntity firstChild() const noexcept
     {
-        return related(&Engine::Components::Hierarchy::firstChild);
+        return related(&Engine::Hierarchy::firstChild);
     }
 
     [[nodiscard]] EditorEntity lastChild() const noexcept
     {
-        return related(&Engine::Components::Hierarchy::lastChild);
+        return related(&Engine::Hierarchy::lastChild);
     }
 
     [[nodiscard]] EditorEntity previousSibling() const noexcept
     {
-        return related(&Engine::Components::Hierarchy::previousSibling);
+        return related(&Engine::Hierarchy::previousSibling);
     }
 
     [[nodiscard]] EditorEntity nextSibling() const noexcept
     {
-        return related(&Engine::Components::Hierarchy::nextSibling);
+        return related(&Engine::Hierarchy::nextSibling);
     }
 
     [[nodiscard]] uint32_t childCount() const noexcept
     {
-        const Engine::Components::Hierarchy* hierarchy = getComponent<const Engine::Components::Hierarchy>();
+        const Engine::Hierarchy* hierarchy = getComponent<const Engine::Hierarchy>();
         HELLFIRE_VERIFY_RETURN_VALUE(hierarchy != nullptr, 0, "Cannot count the children of an entity that no longer exists");
 
         return hierarchy->childCount();
@@ -148,9 +148,9 @@ public:
     bool operator==(const EditorEntity& other) const noexcept = default;
 
 private:
-    [[nodiscard]] EditorEntity related(entt::entity (Engine::Components::Hierarchy::*relation)() const noexcept) const noexcept
+    [[nodiscard]] EditorEntity related(entt::entity (Engine::Hierarchy::*relation)() const noexcept) const noexcept
     {
-        const Engine::Components::Hierarchy* hierarchy = getComponent<const Engine::Components::Hierarchy>();
+        const Engine::Hierarchy* hierarchy = getComponent<const Engine::Hierarchy>();
         HELLFIRE_VERIFY_RETURN_VALUE(hierarchy != nullptr, (EditorEntity{*m_scene, entt::null}), "Cannot walk the hierarchy of an entity that no longer exists");
 
         return EditorEntity{*m_scene, (hierarchy->*relation)()};

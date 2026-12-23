@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Math/Rotator.hpp"
+#include "Rotator.hpp"
 #include "VersionedComponent.hpp"
 
 #include "glm/ext/matrix_double4x4.hpp"
@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <expected>
 
-namespace Hellfire::Engine::Components
+namespace Hellfire::Engine
 {
 class Transform final
 {
@@ -131,4 +131,4 @@ private:
 };
 
 static_assert(VersionedComponent<Transform>);
-} // namespace Hellfire::Engine::Components
+} // namespace Hellfire::Engine

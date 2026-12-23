@@ -4,7 +4,7 @@
 
 #include "glm/ext/matrix_double4x4.hpp"
 
-namespace Hellfire::Engine::Components
+namespace Hellfire::Engine
 {
 class GlobalTransform;
 
@@ -66,4 +66,4 @@ private:
     double m_nearPlane;
     double m_farPlane;
 };
-} // namespace Hellfire::Engine::Components
+} // namespace Hellfire::Engine

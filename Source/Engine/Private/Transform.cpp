@@ -1,4 +1,4 @@
-#include "Components/Transform.hpp"
+#include "Transform.hpp"
 
 #include "Assertion.hpp"
 
@@ -13,7 +13,7 @@
 #include <cmath>
 #include <span>
 
-namespace Hellfire::Engine::Components
+namespace Hellfire::Engine
 {
 std::expected<Transform, Transform::Error> Transform::fromMatrix(const glm::dmat4& matrix) noexcept
 {
@@ -48,4 +48,4 @@ glm::dmat4 Transform::model() const noexcept
 
     return matrix;
 }
-} // namespace Hellfire::Engine::Components
+} // namespace Hellfire::Engine

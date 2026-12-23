@@ -1,4 +1,4 @@
-#include "Math/Rotator.hpp"
+#include "Rotator.hpp"
 #include "Assertion.hpp"
 
 #include "glm/ext/quaternion_double.hpp"

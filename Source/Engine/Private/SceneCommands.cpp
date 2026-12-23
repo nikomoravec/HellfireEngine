@@ -3,7 +3,7 @@
 
 namespace Hellfire::Engine
 {
-InstantiateCommand::InstantiateCommand(const UUIDv4& uuid, const Components::Transform& transform) noexcept
+InstantiateCommand::InstantiateCommand(const UUIDv4& uuid, const Transform& transform) noexcept
     : m_uuid(uuid)
     , m_transform(transform)
 {

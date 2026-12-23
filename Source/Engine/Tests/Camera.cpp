@@ -1,9 +1,9 @@
-#include "Components/Camera.hpp"
-#include "Components/GlobalTransform.hpp"
-#include "Components/Transform.hpp"
+#include "Camera.hpp"
+#include "GlobalTransform.hpp"
 #include "Logger.hpp"
-#include "Math/Rotator.hpp"
+#include "Rotator.hpp"
 #include "StaticOnly.hpp"
+#include "Transform.hpp"
 #include "Units.hpp"
 
 #include "catch2/catch_test_macros.hpp"
@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace Hellfire::Engine::Components::CameraTests
+namespace Hellfire::Engine::CameraTests
 {
 constexpr double TOLERANCE = 1e-9;
 constexpr glm::dvec3 POSITION{10.0, -20.0, 30.0};
@@ -238,4 +238,4 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "projection accepts settings just inside 
     CHECK(std::isfinite(result[0][0]));
     CHECK(std::isfinite(result[1][1]));
 }
-} // namespace Hellfire::Engine::Components::CameraTests
+} // namespace Hellfire::Engine::CameraTests

@@ -5,7 +5,7 @@
 #include "Scene.hpp"
 #include "UUIDv4.hpp"
 
-#include "Components/Transform.hpp"
+#include "Transform.hpp"
 
 #include <concepts>
 #include <utility>
@@ -15,13 +15,13 @@ namespace Hellfire::Engine
 class InstantiateCommand final
 {
 public:
-    InstantiateCommand(const UUIDv4& uuid, const Components::Transform& transform) noexcept;
+    InstantiateCommand(const UUIDv4& uuid, const Transform& transform) noexcept;
 
     void apply(Scene& scene) noexcept;
 
 private:
     UUIDv4 m_uuid;
-    Components::Transform m_transform;
+    Transform m_transform;
 };
 
 class DestroyCommand final

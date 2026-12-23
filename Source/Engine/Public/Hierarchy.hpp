@@ -9,8 +9,6 @@ namespace Hellfire::Engine
 {
 class Scene;
 
-namespace Components
-{
 class Hierarchy final
 {
     friend Scene;
@@ -64,5 +62,4 @@ private:
     entt::entity m_nextSibling;
     uint32_t m_childCount;
 };
-} // namespace Components
 } // namespace Hellfire::Engine

@@ -1,9 +1,9 @@
 #pragma once
 
-#include "Components/EntityUUID.hpp"
-#include "Components/GlobalTransform.hpp"
-#include "Components/Hierarchy.hpp"
-#include "Components/Transform.hpp"
+#include "EntityUUID.hpp"
+#include "GlobalTransform.hpp"
+#include "Hierarchy.hpp"
+#include "Transform.hpp"
 
 #include "Assertion.hpp"
 #include "AttachRule.hpp"
@@ -62,8 +62,8 @@ class Scene final : NoCopyNoMove
 public:
     Scene() noexcept;
 
-    entt::entity instantiate(const Components::Transform& transform) noexcept;
-    entt::entity instantiate(const UUIDv4& uuid, const Components::Transform& transform) noexcept;
+    entt::entity instantiate(const Transform& transform) noexcept;
+    entt::entity instantiate(const UUIDv4& uuid, const Transform& transform) noexcept;
 
     void destroy(entt::entity handle) noexcept;
     [[nodiscard]] bool isValid(entt::entity entity) const noexcept;
@@ -72,15 +72,15 @@ public:
 
     void attach(entt::entity handle, entt::entity parentHandle, AttachRule rule) noexcept;
     void detach(entt::entity handle, AttachRule rule) noexcept;
-    [[nodiscard]] const Components::Hierarchy& roots() const noexcept;
+    [[nodiscard]] const Hierarchy& roots() const noexcept;
 
     template<typename T, typename... Args>
     void addComponent(entt::entity handle, Args&&... args) noexcept
     {
-        static_assert(!std::same_as<T, Components::Hierarchy>, "Hierarchy component is managed only by Scene");
-        static_assert(!std::same_as<T, Components::Transform>, "Transform component is managed only by Scene");
-        static_assert(!std::same_as<T, Components::GlobalTransform>, "GlobalTransform component is managed only by Scene");
-        static_assert(!std::same_as<T, Components::EntityUUID>, "EntityUUID component is managed only by Scene");
+        static_assert(!std::same_as<T, Hierarchy>, "Hierarchy component is managed only by Scene");
+        static_assert(!std::same_as<T, Transform>, "Transform component is managed only by Scene");
+        static_assert(!std::same_as<T, GlobalTransform>, "GlobalTransform component is managed only by Scene");
+        static_assert(!std::same_as<T, EntityUUID>, "EntityUUID component is managed only by Scene");
 
         static_assert(!ConstructibleFromInitializerList<T>, "A component must not have an initializer list constructor, wrap the container in a class");
 
@@ -94,10 +94,10 @@ public:
     template<typename T>
     void removeComponent(entt::entity handle) noexcept
     {
-        static_assert(!std::same_as<T, Components::Hierarchy>, "Hierarchy component is permanent and can not be deleted");
-        static_assert(!std::same_as<T, Components::Transform>, "Transform component is permanent and can not be deleted");
-        static_assert(!std::same_as<T, Components::GlobalTransform>, "GlobalTransform is permanent and can not be deleted");
-        static_assert(!std::same_as<T, Components::EntityUUID>, "EntityUUID component is permanent and can not be deleted");
+        static_assert(!std::same_as<T, Hierarchy>, "Hierarchy component is permanent and can not be deleted");
+        static_assert(!std::same_as<T, Transform>, "Transform component is permanent and can not be deleted");
+        static_assert(!std::same_as<T, GlobalTransform>, "GlobalTransform is permanent and can not be deleted");
+        static_assert(!std::same_as<T, EntityUUID>, "EntityUUID component is permanent and can not be deleted");
 
         static_assert(!std::same_as<T, entt::entity>, "An entity is not a component, call destroy to delete it");
 
@@ -111,9 +111,9 @@ public:
     template<typename T>
     [[nodiscard]] T* getComponent(entt::entity handle) noexcept
     {
-        static_assert(!std::same_as<T, Components::Hierarchy>, "Hierarchy component is changed only by Scene, ask for const Hierarchy");
-        static_assert(!std::same_as<T, Components::GlobalTransform>, "GlobalTransform component is changed only by Scene, ask for const GlobalTransform");
-        static_assert(!std::same_as<T, Components::EntityUUID>, "EntityUUID component is changed only by Scene, ask for const EntityUUID");
+        static_assert(!std::same_as<T, Hierarchy>, "Hierarchy component is changed only by Scene, ask for const Hierarchy");
+        static_assert(!std::same_as<T, GlobalTransform>, "GlobalTransform component is changed only by Scene, ask for const GlobalTransform");
+        static_assert(!std::same_as<T, EntityUUID>, "EntityUUID component is changed only by Scene, ask for const EntityUUID");
 
         verifyStructuralAccess();
 
@@ -163,7 +163,7 @@ private:
     void verifyStructuralAccess(std::source_location caller = std::source_location::current()) const noexcept;
     void runPhase(SystemUpdatePhase phase, const Time& time, const Input& input, enki::TaskScheduler& scheduler) noexcept;
 
-    entt::entity createEntityHandle(const UUIDv4& uuid, const Components::Transform& transform);
+    entt::entity createEntityHandle(const UUIDv4& uuid, const Transform& transform);
 
     [[nodiscard]] entt::entity firstLeaf(entt::entity handle) const noexcept;
 
@@ -173,7 +173,7 @@ private:
         entt::entity entity = firstLeaf(root);
         while (entity != root)
         {
-            const Components::Hierarchy& hierarchy = m_registry.get<Components::Hierarchy>(entity);
+            const Hierarchy& hierarchy = m_registry.get<Hierarchy>(entity);
             entt::entity following = hierarchy.parent();
             if (hierarchy.nextSibling() != entt::null)
             {
@@ -197,7 +197,7 @@ private:
     entt::registry m_registry;
     entt::dense_map<UUIDv4, entt::entity> m_entitiesByUUID;
     UUIDv4::Generator m_uuidGenerator;
-    Components::Hierarchy m_roots;
+    Hierarchy m_roots;
     std::vector<std::unique_ptr<SystemBase>> m_systems;
     SystemGraph m_graph;
     Time m_time;

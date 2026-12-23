@@ -3,8 +3,8 @@
 #include "TransformPropagationSystem.hpp"
 #include "UUIDv4.hpp"
 
-#include "Components/Hierarchy.hpp"
-#include "Components/Transform.hpp"
+#include "Hierarchy.hpp"
+#include "Transform.hpp"
 
 #include "TaskScheduler.h"
 #include "glm/matrix.hpp"
@@ -63,7 +63,7 @@ void Scene::runPhase(SystemUpdatePhase phase, const Time& time, const Input& inp
     m_commandBuffers.apply(*this);
 }
 
-entt::entity Scene::instantiate(const Components::Transform& transform) noexcept
+entt::entity Scene::instantiate(const Transform& transform) noexcept
 {
     verifyStructuralAccess();
 
@@ -73,7 +73,7 @@ entt::entity Scene::instantiate(const Components::Transform& transform) noexcept
     return createEntityHandle(uuid, transform);
 }
 
-entt::entity Scene::instantiate(const UUIDv4& uuid, const Components::Transform& transform) noexcept
+entt::entity Scene::instantiate(const UUIDv4& uuid, const Transform& transform) noexcept
 {
     verifyStructuralAccess();
 
@@ -110,9 +110,9 @@ void Scene::restoreRemoved(entt::entity handle) noexcept
 
     HELLFIRE_VERIFY_RETURN_VOID(isValid(handle), "Cannot restore an entity that no longer exists");
     const RemovedEntityTag* tag = m_registry.try_get<RemovedEntityTag>(handle);
-    HELLFIRE_VERIFY_RETURN_VOID(tag != nullptr, "Cannot restore entity '{}' that is not marked as removed", m_registry.get<Components::EntityUUID>(handle).value());
-    const entt::entity parent = m_registry.get<Components::Hierarchy>(handle).parent();
-    HELLFIRE_VERIFY_RETURN_VOID(parent == entt::null || !isMarkedAsRemoved(parent), "Cannot restore entity '{}' while its parent is marked as removed", m_registry.get<Components::EntityUUID>(handle).value());
+    HELLFIRE_VERIFY_RETURN_VOID(tag != nullptr, "Cannot restore entity '{}' that is not marked as removed", m_registry.get<EntityUUID>(handle).value());
+    const entt::entity parent = m_registry.get<Hierarchy>(handle).parent();
+    HELLFIRE_VERIFY_RETURN_VOID(parent == entt::null || !isMarkedAsRemoved(parent), "Cannot restore entity '{}' while its parent is marked as removed", m_registry.get<EntityUUID>(handle).value());
 
     const uint32_t epoch = tag->epoch();
     forEachInSubtree(handle, [this, epoch](entt::entity entity) {
@@ -154,9 +154,9 @@ entt::entity Scene::resolve(const EntityReference& entity) const noexcept
 glm::dmat4 Scene::computeGlobalMatrix(entt::entity handle) const noexcept
 {
     glm::dmat4 matrix{1.0};
-    for (entt::entity current = handle; current != entt::null; current = m_registry.get<Components::Hierarchy>(current).m_parent)
+    for (entt::entity current = handle; current != entt::null; current = m_registry.get<Hierarchy>(current).m_parent)
     {
-        matrix = m_registry.get<Components::Transform>(current).model() * matrix;
+        matrix = m_registry.get<Transform>(current).model() * matrix;
     }
 
     return matrix;
@@ -164,18 +164,18 @@ glm::dmat4 Scene::computeGlobalMatrix(entt::entity handle) const noexcept
 
 void Scene::updateGlobalTransforms(entt::entity root) noexcept
 {
-    glm::dmat4 parentMatrix = computeGlobalMatrix(m_registry.get<Components::Hierarchy>(root).parent());
+    glm::dmat4 parentMatrix = computeGlobalMatrix(m_registry.get<Hierarchy>(root).parent());
     entt::entity entity = root;
     while (true)
     {
-        const Components::Hierarchy* hierarchy = &m_registry.get<Components::Hierarchy>(entity);
+        const Hierarchy* hierarchy = &m_registry.get<Hierarchy>(entity);
         if (entity != root)
         {
-            parentMatrix = m_registry.get<Components::GlobalTransform>(hierarchy->parent()).m_matrix;
+            parentMatrix = m_registry.get<GlobalTransform>(hierarchy->parent()).m_matrix;
         }
 
-        const Components::Transform& transform = m_registry.get<Components::Transform>(entity);
-        Components::GlobalTransform& globalTransform = m_registry.get<Components::GlobalTransform>(entity);
+        const Transform& transform = m_registry.get<Transform>(entity);
+        GlobalTransform& globalTransform = m_registry.get<GlobalTransform>(entity);
         globalTransform.m_matrix = parentMatrix * transform.model();
         globalTransform.m_sourceVersion = transform.version();
         globalTransform.m_version++;
@@ -189,7 +189,7 @@ void Scene::updateGlobalTransforms(entt::entity root) noexcept
         while (entity != root && hierarchy->nextSibling() == entt::null)
         {
             entity = hierarchy->parent();
-            hierarchy = &m_registry.get<Components::Hierarchy>(entity);
+            hierarchy = &m_registry.get<Hierarchy>(entity);
         }
 
         if (entity == root)
@@ -201,15 +201,15 @@ void Scene::updateGlobalTransforms(entt::entity root) noexcept
     }
 }
 
-entt::entity Scene::createEntityHandle(const UUIDv4& uuid, const Components::Transform& transform)
+entt::entity Scene::createEntityHandle(const UUIDv4& uuid, const Transform& transform)
 {
     const entt::entity handle = m_registry.create();
     m_entitiesByUUID.emplace(uuid, handle);
 
-    m_registry.emplace<Components::EntityUUID>(handle, uuid);
-    m_registry.emplace<Components::Transform>(handle, transform);
-    m_registry.emplace<Components::GlobalTransform>(handle);
-    m_registry.emplace<Components::Hierarchy>(handle);
+    m_registry.emplace<EntityUUID>(handle, uuid);
+    m_registry.emplace<Transform>(handle, transform);
+    m_registry.emplace<GlobalTransform>(handle);
+    m_registry.emplace<Hierarchy>(handle);
 
     link(handle, entt::null, entt::null);
 
@@ -222,7 +222,7 @@ void Scene::clear() noexcept
 
     m_registry.clear();
     m_entitiesByUUID.clear();
-    m_roots = Components::Hierarchy{};
+    m_roots = Hierarchy{};
 }
 
 void Scene::destroy(entt::entity handle) noexcept
@@ -233,7 +233,7 @@ void Scene::destroy(entt::entity handle) noexcept
 
     unlink(handle);
     forEachInSubtree(handle, [this](entt::entity entity) {
-        m_entitiesByUUID.erase(m_registry.get<Components::EntityUUID>(entity).value());
+        m_entitiesByUUID.erase(m_registry.get<EntityUUID>(entity).value());
         m_registry.destroy(entity);
     });
 }
@@ -241,11 +241,11 @@ void Scene::destroy(entt::entity handle) noexcept
 entt::entity Scene::firstLeaf(entt::entity handle) const noexcept
 {
     entt::entity leaf = handle;
-    entt::entity child = m_registry.get<Components::Hierarchy>(leaf).firstChild();
+    entt::entity child = m_registry.get<Hierarchy>(leaf).firstChild();
     while (child != entt::null)
     {
         leaf = child;
-        child = m_registry.get<Components::Hierarchy>(leaf).firstChild();
+        child = m_registry.get<Hierarchy>(leaf).firstChild();
     }
 
     return leaf;
@@ -256,27 +256,27 @@ void Scene::attach(entt::entity handle, entt::entity parentHandle, AttachRule ru
     verifyStructuralAccess();
 
     HELLFIRE_VERIFY_RETURN_VOID(isValid(handle), "Cannot attach an entity that no longer exists");
-    HELLFIRE_VERIFY_RETURN_VOID(parentHandle == entt::null || isValid(parentHandle), "Cannot attach entity '{}' to a parent that no longer exists", m_registry.get<Components::EntityUUID>(handle).value());
+    HELLFIRE_VERIFY_RETURN_VOID(parentHandle == entt::null || isValid(parentHandle), "Cannot attach entity '{}' to a parent that no longer exists", m_registry.get<EntityUUID>(handle).value());
 
 #if defined(HELLFIRE_EDITOR)
     const RemovedEntityTag* tag = m_registry.try_get<RemovedEntityTag>(handle);
     const RemovedEntityTag* parentTag = m_registry.try_get<RemovedEntityTag>(parentHandle);
-    HELLFIRE_VERIFY_RETURN_VOID(parentTag == nullptr || tag != nullptr, "Cannot attach entity '{}' to a parent that is marked as removed", m_registry.get<Components::EntityUUID>(handle).value());
-    HELLFIRE_VERIFY_RETURN_VOID(parentTag == nullptr || tag->epoch() <= parentTag->epoch(), "Cannot attach entity '{}' to a parent that was marked as removed before it", m_registry.get<Components::EntityUUID>(handle).value());
+    HELLFIRE_VERIFY_RETURN_VOID(parentTag == nullptr || tag != nullptr, "Cannot attach entity '{}' to a parent that is marked as removed", m_registry.get<EntityUUID>(handle).value());
+    HELLFIRE_VERIFY_RETURN_VOID(parentTag == nullptr || tag->epoch() <= parentTag->epoch(), "Cannot attach entity '{}' to a parent that was marked as removed before it", m_registry.get<EntityUUID>(handle).value());
 #endif
 
-    for (entt::entity ancestor = parentHandle; ancestor != entt::null; ancestor = m_registry.get<Components::Hierarchy>(ancestor).parent())
+    for (entt::entity ancestor = parentHandle; ancestor != entt::null; ancestor = m_registry.get<Hierarchy>(ancestor).parent())
     {
-        HELLFIRE_VERIFY_RETURN_VOID(ancestor != handle, "Attaching entity '{}' would make it its own ancestor", m_registry.get<Components::EntityUUID>(handle).value());
+        HELLFIRE_VERIFY_RETURN_VOID(ancestor != handle, "Attaching entity '{}' would make it its own ancestor", m_registry.get<EntityUUID>(handle).value());
     }
 
-    if (rule == AttachRule::KEEP_WORLD && parentHandle != m_registry.get<Components::Hierarchy>(handle).parent())
+    if (rule == AttachRule::KEEP_WORLD && parentHandle != m_registry.get<Hierarchy>(handle).parent())
     {
         const glm::dmat4 localMatrix = glm::inverse(computeGlobalMatrix(parentHandle)) * computeGlobalMatrix(handle);
-        const auto localTransform = Components::Transform::fromMatrix(localMatrix);
-        HELLFIRE_VERIFY_RETURN_VOID(localTransform.has_value(), "Cannot attach entity '{}' with KEEP_WORLD, its matrix relative to the parent cannot be decomposed: {}", m_registry.get<Components::EntityUUID>(handle).value(), magic_enum::enum_name(localTransform.error()));
+        const auto localTransform = Transform::fromMatrix(localMatrix);
+        HELLFIRE_VERIFY_RETURN_VOID(localTransform.has_value(), "Cannot attach entity '{}' with KEEP_WORLD, its matrix relative to the parent cannot be decomposed: {}", m_registry.get<EntityUUID>(handle).value(), magic_enum::enum_name(localTransform.error()));
 
-        m_registry.get<Components::Transform>(handle) = *localTransform;
+        m_registry.get<Transform>(handle) = *localTransform;
     }
 
     unlink(handle);
@@ -289,36 +289,36 @@ void Scene::detach(entt::entity handle, AttachRule rule) noexcept
 
     HELLFIRE_VERIFY_RETURN_VOID(isValid(handle), "Cannot detach an entity that no longer exists");
 
-    if (rule == AttachRule::KEEP_WORLD && m_registry.get<Components::Hierarchy>(handle).parent() != entt::null)
+    if (rule == AttachRule::KEEP_WORLD && m_registry.get<Hierarchy>(handle).parent() != entt::null)
     {
-        const auto worldTransform = Components::Transform::fromMatrix(computeGlobalMatrix(handle));
-        HELLFIRE_VERIFY_RETURN_VOID(worldTransform.has_value(), "Cannot detach entity '{}' with KEEP_WORLD, its world matrix cannot be decomposed: {}", m_registry.get<Components::EntityUUID>(handle).value(), magic_enum::enum_name(worldTransform.error()));
+        const auto worldTransform = Transform::fromMatrix(computeGlobalMatrix(handle));
+        HELLFIRE_VERIFY_RETURN_VOID(worldTransform.has_value(), "Cannot detach entity '{}' with KEEP_WORLD, its world matrix cannot be decomposed: {}", m_registry.get<EntityUUID>(handle).value(), magic_enum::enum_name(worldTransform.error()));
 
-        m_registry.get<Components::Transform>(handle) = *worldTransform;
+        m_registry.get<Transform>(handle) = *worldTransform;
     }
 
     unlink(handle);
     link(handle, entt::null, entt::null);
 }
 
-const Components::Hierarchy& Scene::roots() const noexcept
+const Hierarchy& Scene::roots() const noexcept
 {
     return m_roots;
 }
 
 void Scene::link(entt::entity handle, entt::entity parentHandle, entt::entity nextSiblingHandle) noexcept
 {
-    auto&& hierarchy = m_registry.get<Components::Hierarchy>(handle);
-    Components::Hierarchy* parentHierarchy = &m_roots;
+    auto&& hierarchy = m_registry.get<Hierarchy>(handle);
+    Hierarchy* parentHierarchy = &m_roots;
     if (parentHandle != entt::null)
     {
-        parentHierarchy = &m_registry.get<Components::Hierarchy>(parentHandle);
+        parentHierarchy = &m_registry.get<Hierarchy>(parentHandle);
     }
 
     entt::entity previousSiblingHandle = parentHierarchy->m_lastChild;
     if (nextSiblingHandle != entt::null)
     {
-        Components::Hierarchy& nextSibling = m_registry.get<Components::Hierarchy>(nextSiblingHandle);
+        Hierarchy& nextSibling = m_registry.get<Hierarchy>(nextSiblingHandle);
         previousSiblingHandle = nextSibling.m_previousSibling;
         nextSibling.m_previousSibling = handle;
     }
@@ -329,7 +329,7 @@ void Scene::link(entt::entity handle, entt::entity parentHandle, entt::entity ne
 
     if (previousSiblingHandle != entt::null)
     {
-        m_registry.get<Components::Hierarchy>(previousSiblingHandle).m_nextSibling = handle;
+        m_registry.get<Hierarchy>(previousSiblingHandle).m_nextSibling = handle;
     }
     else
     {
@@ -346,16 +346,16 @@ void Scene::link(entt::entity handle, entt::entity parentHandle, entt::entity ne
 
 void Scene::unlink(entt::entity handle) noexcept
 {
-    auto&& hierarchy = m_registry.get<Components::Hierarchy>(handle);
-    Components::Hierarchy* parentHierarchy = &m_roots;
+    auto&& hierarchy = m_registry.get<Hierarchy>(handle);
+    Hierarchy* parentHierarchy = &m_roots;
     if (hierarchy.parent() != entt::null)
     {
-        parentHierarchy = &m_registry.get<Components::Hierarchy>(hierarchy.parent());
+        parentHierarchy = &m_registry.get<Hierarchy>(hierarchy.parent());
     }
 
     if (hierarchy.m_previousSibling != entt::null)
     {
-        m_registry.get<Components::Hierarchy>(hierarchy.m_previousSibling).m_nextSibling = hierarchy.m_nextSibling;
+        m_registry.get<Hierarchy>(hierarchy.m_previousSibling).m_nextSibling = hierarchy.m_nextSibling;
     }
     else
     {
@@ -364,7 +364,7 @@ void Scene::unlink(entt::entity handle) noexcept
 
     if (hierarchy.m_nextSibling != entt::null)
     {
-        m_registry.get<Components::Hierarchy>(hierarchy.m_nextSibling).m_previousSibling = hierarchy.m_previousSibling;
+        m_registry.get<Hierarchy>(hierarchy.m_nextSibling).m_previousSibling = hierarchy.m_previousSibling;
     }
     else
     {

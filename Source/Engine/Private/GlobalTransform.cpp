@@ -1,6 +1,6 @@
-#include "Components/GlobalTransform.hpp"
+#include "GlobalTransform.hpp"
 
-#include "Components/Transform.hpp"
+#include "Transform.hpp"
 
 #include "Assertion.hpp"
 
@@ -8,7 +8,7 @@
 #include "glm/geometric.hpp"
 #include "glm/gtc/quaternion.hpp"
 
-namespace Hellfire::Engine::Components
+namespace Hellfire::Engine
 {
 glm::dquat GlobalTransform::rotation() const noexcept
 {
@@ -41,4 +41,4 @@ glm::dmat3 GlobalTransform::orientation() const noexcept
     // Right is rebuilt rather than read, so a reflection never flips forward or up
     return glm::dmat3{forward, glm::cross(up, forward), up};
 }
-} // namespace Hellfire::Engine::Components
+} // namespace Hellfire::Engine

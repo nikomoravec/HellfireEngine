@@ -1,10 +1,10 @@
 #include "System.hpp"
-#include "Components/EntityUUID.hpp"
-#include "Components/Hierarchy.hpp"
-#include "Components/Transform.hpp"
+#include "EntityUUID.hpp"
+#include "Hierarchy.hpp"
 #include "Logger.hpp"
 #include "Scene.hpp"
 #include "SystemBase.hpp"
+#include "Transform.hpp"
 
 #include "catch2/catch_test_macros.hpp"
 #include "catch2/generators/catch_generators.hpp"
@@ -107,7 +107,7 @@ public:
     }
 };
 
-class PositionShiftingSystem final : public System<PositionShiftingSystem, SystemUpdatePhase::UPDATE, Components::Transform>
+class PositionShiftingSystem final : public System<PositionShiftingSystem, SystemUpdatePhase::UPDATE, Transform>
 {
 public:
     explicit PositionShiftingSystem(const glm::dvec3& offset) noexcept
@@ -118,7 +118,7 @@ public:
 
     void tick(const Time&, const Input&, CommandBuffer&) noexcept override
     {
-        for (auto [entity, transform] : view<Components::Transform>().each())
+        for (auto [entity, transform] : view<Transform>().each())
         {
             transform.setPosition(transform.position() + m_offset);
         }
@@ -128,7 +128,7 @@ private:
     glm::dvec3 m_offset;
 };
 
-class TransformReadingSystem final : public System<TransformReadingSystem, SystemUpdatePhase::UPDATE, const Components::EntityUUID, const Components::Transform>
+class TransformReadingSystem final : public System<TransformReadingSystem, SystemUpdatePhase::UPDATE, const EntityUUID, const Transform>
 {
 public:
     TransformReadingSystem() noexcept
@@ -141,21 +141,21 @@ public:
     void tick(const Time&, const Input&, CommandBuffer&) noexcept override
     {
         m_viewedPositions.clear();
-        for (auto [entity, transform] : view<const Components::Transform>().each())
+        for (auto [entity, transform] : view<const Transform>().each())
         {
             m_viewedPositions.push_back(transform.position());
         }
 
         m_lookedUpPositions.clear();
-        for (auto [entity, uuid] : view<const Components::EntityUUID>().each())
+        for (auto [entity, uuid] : view<const EntityUUID>().each())
         {
-            m_lookedUpPositions.push_back(getComponent<const Components::Transform>(entity)->position());
+            m_lookedUpPositions.push_back(getComponent<const Transform>(entity)->position());
         }
     }
 
     auto transformOf(entt::entity entity) noexcept
     {
-        return getComponent<const Components::Transform>(entity);
+        return getComponent<const Transform>(entity);
     }
 
     [[nodiscard]] bool seesAsValid(entt::entity entity) const noexcept
@@ -294,7 +294,7 @@ public:
     }
 };
 
-class ChildListingSystem final : public System<ChildListingSystem, SystemUpdatePhase::UPDATE, const Components::Hierarchy>
+class ChildListingSystem final : public System<ChildListingSystem, SystemUpdatePhase::UPDATE, const Hierarchy>
 {
 public:
     ChildListingSystem() noexcept
@@ -569,14 +569,14 @@ TEST_CASE("A system can access only the components it declares and its const com
     STATIC_CHECK(AccessibleBySystem<PositionComponent, const VelocityComponent, PositionComponent>);
     STATIC_CHECK(AccessibleBySystem<const PositionComponent, const VelocityComponent, PositionComponent>);
     STATIC_CHECK_FALSE(AccessibleBySystem<VelocityComponent, const VelocityComponent, PositionComponent>);
-    STATIC_CHECK_FALSE(AccessibleBySystem<const Components::Transform, const VelocityComponent, PositionComponent>);
+    STATIC_CHECK_FALSE(AccessibleBySystem<const Transform, const VelocityComponent, PositionComponent>);
     STATIC_CHECK_FALSE(AccessibleBySystem<const PositionComponent>);
 }
 
 TEST_CASE_METHOD(SystemFixture, "A system writes its components and reads its const components through a view", "[System]")
 {
-    m_scene.instantiate(Components::Transform{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{}, glm::dvec3{1.0}});
-    m_scene.instantiate(Components::Transform{glm::dvec3{-4.0, 5.0, -6.0}, Math::Rotator{}, glm::dvec3{1.0}});
+    m_scene.instantiate(Transform{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{}, glm::dvec3{1.0}});
+    m_scene.instantiate(Transform{glm::dvec3{-4.0, 5.0, -6.0}, Math::Rotator{}, glm::dvec3{1.0}});
     const auto shiftingSystem = SystemBase::create<PositionShiftingSystem>(m_scene, glm::dvec3{10.0, 0.0, 0.0});
     const auto readingSystem = SystemBase::create<TransformReadingSystem>(m_scene);
 
@@ -588,20 +588,20 @@ TEST_CASE_METHOD(SystemFixture, "A system writes its components and reads its co
 
 TEST_CASE_METHOD(SystemFixture, "A system looks up a declared component of any entity and gets null for an entity without it", "[System]")
 {
-    m_scene.instantiate(Components::Transform{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{}, glm::dvec3{1.0}});
-    m_scene.instantiate(Components::Transform{glm::dvec3{-4.0, 5.0, -6.0}, Math::Rotator{}, glm::dvec3{1.0}});
+    m_scene.instantiate(Transform{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{}, glm::dvec3{1.0}});
+    m_scene.instantiate(Transform{glm::dvec3{-4.0, 5.0, -6.0}, Math::Rotator{}, glm::dvec3{1.0}});
     const auto system = SystemBase::create<TransformReadingSystem>(m_scene);
 
     system->tick(m_time, m_input, m_commands);
 
-    STATIC_CHECK(std::same_as<decltype(system->transformOf(entt::null)), const Components::Transform*>);
+    STATIC_CHECK(std::same_as<decltype(system->transformOf(entt::null)), const Transform*>);
     CHECK_THAT(system->lookedUpPositions(), Catch::Matchers::UnorderedEquals(std::vector<glm::dvec3>{glm::dvec3{1.0, 2.0, 3.0}, glm::dvec3{-4.0, 5.0, -6.0}}));
     CHECK(system->transformOf(entt::null) == nullptr);
 }
 
 TEST_CASE_METHOD(SystemFixture, "A system sees a live entity as valid and null or a destroyed one as not valid", "[System]")
 {
-    const entt::entity entity = m_scene.instantiate(Components::Transform{});
+    const entt::entity entity = m_scene.instantiate(Transform{});
     const auto system = SystemBase::create<TransformReadingSystem>(m_scene);
 
     CHECK(system->seesAsValid(entity));
@@ -624,7 +624,7 @@ public:
     {
         for (int32_t index = 0; index < 8; index++)
         {
-            m_entities.push_back(m_scene.instantiate(UUIDv4::generate(), Components::Transform{}));
+            m_entities.push_back(m_scene.instantiate(UUIDv4::generate(), Transform{}));
         }
         for (int32_t index = 0; index < 5; index++)
         {
@@ -701,10 +701,10 @@ TEST_CASE_METHOD(ScoreFixture, "A range outside the lead component storage is re
 
 TEST_CASE_METHOD(SystemFixture, "forEachChild visits the direct children of an entity in their order", "[System]")
 {
-    const entt::entity parent = m_scene.instantiate(Components::Transform{});
-    const entt::entity first = m_scene.instantiate(Components::Transform{});
-    const entt::entity second = m_scene.instantiate(Components::Transform{});
-    const entt::entity grandchild = m_scene.instantiate(Components::Transform{});
+    const entt::entity parent = m_scene.instantiate(Transform{});
+    const entt::entity first = m_scene.instantiate(Transform{});
+    const entt::entity second = m_scene.instantiate(Transform{});
+    const entt::entity grandchild = m_scene.instantiate(Transform{});
     m_scene.attach(second, parent, AttachRule::KEEP_LOCAL);
     m_scene.attach(first, parent, AttachRule::KEEP_LOCAL);
     m_scene.attach(grandchild, second, AttachRule::KEEP_LOCAL);
@@ -717,8 +717,8 @@ TEST_CASE_METHOD(SystemFixture, "forEachChild visits the direct children of an e
 
 TEST_CASE_METHOD(SystemFixture, "forEachChild visits nothing for null and for an entity that no longer exists", "[System]")
 {
-    const entt::entity parent = m_scene.instantiate(Components::Transform{});
-    const entt::entity child = m_scene.instantiate(Components::Transform{});
+    const entt::entity parent = m_scene.instantiate(Transform{});
+    const entt::entity child = m_scene.instantiate(Transform{});
     m_scene.attach(child, parent, AttachRule::KEEP_LOCAL);
     m_scene.destroy(parent);
     const auto system = SystemBase::create<ChildListingSystem>(m_scene);
@@ -732,9 +732,9 @@ TEST_CASE_METHOD(SystemFixture, "forEachRoot visits only the root entities in th
     const auto system = SystemBase::create<ChildListingSystem>(m_scene);
     CHECK(system->roots().empty());
 
-    const entt::entity first = m_scene.instantiate(Components::Transform{});
-    const entt::entity child = m_scene.instantiate(Components::Transform{});
-    const entt::entity second = m_scene.instantiate(Components::Transform{});
+    const entt::entity first = m_scene.instantiate(Transform{});
+    const entt::entity child = m_scene.instantiate(Transform{});
+    const entt::entity second = m_scene.instantiate(Transform{});
     m_scene.attach(child, first, AttachRule::KEEP_LOCAL);
 
     CHECK(system->roots() == std::vector<entt::entity>{first, second});
@@ -743,10 +743,10 @@ TEST_CASE_METHOD(SystemFixture, "forEachRoot visits only the root entities in th
 #if defined(HELLFIRE_EDITOR)
 TEST_CASE_METHOD(SystemFixture, "forEachChild skips a child marked as removed and still visits the children after it", "[System]")
 {
-    const entt::entity parent = m_scene.instantiate(Components::Transform{});
-    const entt::entity first = m_scene.instantiate(Components::Transform{});
-    const entt::entity marked = m_scene.instantiate(Components::Transform{});
-    const entt::entity last = m_scene.instantiate(Components::Transform{});
+    const entt::entity parent = m_scene.instantiate(Transform{});
+    const entt::entity first = m_scene.instantiate(Transform{});
+    const entt::entity marked = m_scene.instantiate(Transform{});
+    const entt::entity last = m_scene.instantiate(Transform{});
     for (const entt::entity child : {first, marked, last})
     {
         m_scene.attach(child, parent, AttachRule::KEEP_LOCAL);
@@ -763,9 +763,9 @@ TEST_CASE_METHOD(SystemFixture, "forEachChild skips a child marked as removed an
 
 TEST_CASE_METHOD(SystemFixture, "forEachRoot skips a root marked as removed and still visits the roots after it", "[System]")
 {
-    const entt::entity first = m_scene.instantiate(Components::Transform{});
-    const entt::entity marked = m_scene.instantiate(Components::Transform{});
-    const entt::entity last = m_scene.instantiate(Components::Transform{});
+    const entt::entity first = m_scene.instantiate(Transform{});
+    const entt::entity marked = m_scene.instantiate(Transform{});
+    const entt::entity last = m_scene.instantiate(Transform{});
     m_scene.markAsRemoved(marked);
     const auto system = SystemBase::create<ChildListingSystem>(m_scene);
 
@@ -778,8 +778,8 @@ TEST_CASE_METHOD(SystemFixture, "forEachRoot skips a root marked as removed and 
 
 TEST_CASE_METHOD(SystemFixture, "A view does not see entities marked as removed", "[System]")
 {
-    m_scene.instantiate(Components::Transform{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{}, glm::dvec3{1.0}});
-    const entt::entity marked = m_scene.instantiate(Components::Transform{glm::dvec3{-4.0, 5.0, -6.0}, Math::Rotator{}, glm::dvec3{1.0}});
+    m_scene.instantiate(Transform{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{}, glm::dvec3{1.0}});
+    const entt::entity marked = m_scene.instantiate(Transform{glm::dvec3{-4.0, 5.0, -6.0}, Math::Rotator{}, glm::dvec3{1.0}});
     m_scene.markAsRemoved(marked);
     const auto system = SystemBase::create<TransformReadingSystem>(m_scene);
 
@@ -790,7 +790,7 @@ TEST_CASE_METHOD(SystemFixture, "A view does not see entities marked as removed"
 
 TEST_CASE_METHOD(SystemFixture, "A system gets null for a component of an entity marked as removed until it is restored", "[System]")
 {
-    const entt::entity entity = m_scene.instantiate(Components::Transform{});
+    const entt::entity entity = m_scene.instantiate(Transform{});
     const auto system = SystemBase::create<TransformReadingSystem>(m_scene);
     m_scene.markAsRemoved(entity);
 
@@ -798,12 +798,12 @@ TEST_CASE_METHOD(SystemFixture, "A system gets null for a component of an entity
 
     m_scene.restoreRemoved(entity);
 
-    CHECK(system->transformOf(entity) == m_scene.getComponent<const Components::Transform>(entity));
+    CHECK(system->transformOf(entity) == m_scene.getComponent<const Transform>(entity));
 }
 
 TEST_CASE_METHOD(SystemFixture, "A system sees an entity marked as removed as not valid until it is restored", "[System]")
 {
-    const entt::entity entity = m_scene.instantiate(Components::Transform{});
+    const entt::entity entity = m_scene.instantiate(Transform{});
     const auto system = SystemBase::create<TransformReadingSystem>(m_scene);
     m_scene.markAsRemoved(entity);
 

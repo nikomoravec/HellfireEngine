@@ -5,9 +5,9 @@
 #include "StaticOnly.hpp"
 #include "System.hpp"
 
-#include "Components/GlobalTransform.hpp"
-#include "Components/Hierarchy.hpp"
-#include "Components/Transform.hpp"
+#include "GlobalTransform.hpp"
+#include "Hierarchy.hpp"
+#include "Transform.hpp"
 
 #include "TaskScheduler.h"
 #include "catch2/catch_test_macros.hpp"
@@ -26,9 +26,9 @@ namespace Hellfire::Engine::TransformPropagationSystemTests
 using namespace std::chrono_literals;
 
 constexpr double TOLERANCE = 1e-9;
-constexpr Components::Transform PARENT_TRANSFORM{glm::dvec3{10.0, -5.0, 2.0}, Math::Rotator{30.0, 45.0, 60.0}, glm::dvec3{2.0}};
-constexpr Components::Transform CHILD_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{5.0, -15.0, 25.0}, glm::dvec3{1.0, 2.0, 3.0}};
-constexpr Components::Transform GRANDCHILD_TRANSFORM{glm::dvec3{-4.0, 0.5, 8.0}, Math::Rotator{90.0, 0.0, -45.0}, glm::dvec3{0.5}};
+constexpr Transform PARENT_TRANSFORM{glm::dvec3{10.0, -5.0, 2.0}, Math::Rotator{30.0, 45.0, 60.0}, glm::dvec3{2.0}};
+constexpr Transform CHILD_TRANSFORM{glm::dvec3{1.0, 2.0, 3.0}, Math::Rotator{5.0, -15.0, 25.0}, glm::dvec3{1.0, 2.0, 3.0}};
+constexpr Transform GRANDCHILD_TRANSFORM{glm::dvec3{-4.0, 0.5, 8.0}, Math::Rotator{90.0, 0.0, -45.0}, glm::dvec3{0.5}};
 
 class Matrix final : public StaticOnly
 {
@@ -66,7 +66,7 @@ private:
     std::vector<std::string>& m_messages;
 };
 
-class StepMovingSystem final : public System<StepMovingSystem, SystemUpdatePhase::FIXED_UPDATE, Components::Transform>
+class StepMovingSystem final : public System<StepMovingSystem, SystemUpdatePhase::FIXED_UPDATE, Transform>
 {
 public:
     StepMovingSystem() noexcept
@@ -76,7 +76,7 @@ public:
 
     void tick(const Time&, const Input&, CommandBuffer&) noexcept override
     {
-        for (auto [entity, transform] : view<Components::Transform>().each())
+        for (auto [entity, transform] : view<Transform>().each())
         {
             transform.setPosition(transform.position() + glm::dvec3{1.0, 0.0, 0.0});
         }
@@ -84,18 +84,18 @@ public:
 };
 
 template<SystemUpdatePhase Phase>
-class WorldRecordingSystem final : public System<WorldRecordingSystem<Phase>, Phase, const Components::GlobalTransform>
+class WorldRecordingSystem final : public System<WorldRecordingSystem<Phase>, Phase, const GlobalTransform>
 {
 public:
     explicit WorldRecordingSystem(std::vector<double>& seenPositions) noexcept
-        : System<WorldRecordingSystem, Phase, const Components::GlobalTransform>()
+        : System<WorldRecordingSystem, Phase, const GlobalTransform>()
         , m_seenPositions(seenPositions)
     {
     }
 
     void tick(const Time&, const Input&, CommandBuffer&) noexcept override
     {
-        for (auto [entity, globalTransform] : this->template view<const Components::GlobalTransform>().each())
+        for (auto [entity, globalTransform] : this->template view<const GlobalTransform>().each())
         {
             m_seenPositions.push_back(globalTransform.position().x);
         }
@@ -122,7 +122,7 @@ public:
     }
 
 protected:
-    entt::entity create(const Components::Transform& transform) noexcept
+    entt::entity create(const Transform& transform) noexcept
     {
         return m_scene.instantiate(UUIDv4::generate(), transform);
     }
@@ -132,14 +132,14 @@ protected:
         m_system->tick(m_time, m_input, m_commands);
     }
 
-    Components::Transform& transformOf(entt::entity entity) noexcept
+    Transform& transformOf(entt::entity entity) noexcept
     {
-        return *m_scene.getComponent<Components::Transform>(entity);
+        return *m_scene.getComponent<Transform>(entity);
     }
 
-    const Components::GlobalTransform& globalOf(entt::entity entity) noexcept
+    const GlobalTransform& globalOf(entt::entity entity) noexcept
     {
-        return *m_scene.getComponent<const Components::GlobalTransform>(entity);
+        return *m_scene.getComponent<const GlobalTransform>(entity);
     }
 
     std::vector<std::string> m_messages;
@@ -173,9 +173,9 @@ TEST_CASE_METHOD(TransformPropagationFixture, "A root's world matrix is its own 
 
 TEST_CASE_METHOD(TransformPropagationFixture, "A descendant's world matrix composes the models of all its ancestors", "[TransformPropagationSystem]")
 {
-    const entt::entity root = create(Components::Transform{});
-    const entt::entity child = create(Components::Transform{});
-    const entt::entity grandchild = create(Components::Transform{});
+    const entt::entity root = create(Transform{});
+    const entt::entity child = create(Transform{});
+    const entt::entity grandchild = create(Transform{});
     m_scene.attach(child, root, AttachRule::KEEP_LOCAL);
     m_scene.attach(grandchild, child, AttachRule::KEEP_LOCAL);
     transformOf(root) = PARENT_TRANSFORM;
@@ -221,7 +221,7 @@ TEST_CASE_METHOD(TransformPropagationFixture, "Changing a Transform recomputes i
     transformOf(child).setPosition(glm::dvec3{100.0, 0.0, 0.0});
     propagate();
 
-    const Components::Transform movedChild{glm::dvec3{100.0, 0.0, 0.0}, CHILD_TRANSFORM.rotator(), CHILD_TRANSFORM.scale()};
+    const Transform movedChild{glm::dvec3{100.0, 0.0, 0.0}, CHILD_TRANSFORM.rotator(), CHILD_TRANSFORM.scale()};
     CHECK(globalOf(root).version() == rootVersion);
     CHECK(globalOf(child).version() == childVersion + 1);
     CHECK(globalOf(grandchild).version() == grandchildVersion + 1);
@@ -318,7 +318,7 @@ TEST_CASE_METHOD(TransformPropagationFixture, "Ranges that together cover the wo
     std::vector<entt::entity> roots;
     for (uint32_t index = 0; index < 10; index++)
     {
-        roots.push_back(create(Components::Transform{}));
+        roots.push_back(create(Transform{}));
         transformOf(roots.back()).setPosition(glm::dvec3{static_cast<double>(index)});
     }
     const uint32_t version = globalOf(roots.front()).version();
@@ -340,8 +340,8 @@ TEST_CASE_METHOD(TransformPropagationFixture, "Scene::update propagates a large 
     std::vector<entt::entity> children;
     for (uint32_t index = 0; index < 2'000; index++)
     {
-        const entt::entity root = create(Components::Transform{});
-        const entt::entity child = create(Components::Transform{glm::dvec3{0.0, 1.0, 0.0}, Math::Rotator{}, glm::dvec3{1.0}});
+        const entt::entity root = create(Transform{});
+        const entt::entity child = create(Transform{glm::dvec3{0.0, 1.0, 0.0}, Math::Rotator{}, glm::dvec3{1.0}});
         m_scene.attach(child, root, AttachRule::KEEP_LOCAL);
         transformOf(root).setPosition(glm::dvec3{static_cast<double>(index), 0.0, 0.0});
         children.push_back(child);
@@ -365,7 +365,7 @@ TEST_CASE_METHOD(TransformPropagationFixture, "Each fixed step sees the world ma
     m_scene.emplaceSystem<StepMovingSystem>();
     m_scene.emplaceSystem<WorldRecordingSystem<SystemUpdatePhase::FIXED_UPDATE>>(seenByFixedSteps);
     m_scene.emplaceSystem<WorldRecordingSystem<SystemUpdatePhase::UPDATE>>(seenByUpdate);
-    create(Components::Transform{});
+    create(Transform{});
 
     m_scene.update(50ms, Input{}, scheduler);
 

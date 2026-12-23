@@ -1,6 +1,6 @@
 #include "ConstructibleFromInitializerList.hpp"
-#include "Components/Camera.hpp"
-#include "Components/Transform.hpp"
+#include "Camera.hpp"
+#include "Transform.hpp"
 
 #include "catch2/catch_test_macros.hpp"
 
@@ -94,7 +94,7 @@ TEST_CASE("Ordinary components and tags are not constructible from an initialize
 {
     STATIC_CHECK_FALSE(ConstructibleFromInitializerList<Value>);
     STATIC_CHECK_FALSE(ConstructibleFromInitializerList<Tag>);
-    STATIC_CHECK_FALSE(ConstructibleFromInitializerList<Components::Transform>);
-    STATIC_CHECK_FALSE(ConstructibleFromInitializerList<Components::Camera>);
+    STATIC_CHECK_FALSE(ConstructibleFromInitializerList<Transform>);
+    STATIC_CHECK_FALSE(ConstructibleFromInitializerList<Camera>);
 }
 } // namespace Hellfire::Engine::ConstructibleFromInitializerListTests

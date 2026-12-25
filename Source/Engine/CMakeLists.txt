@@ -25,6 +25,10 @@ target_link_libraries(Hellfire PUBLIC
     enkiTS
 )
 
+target_link_libraries(Hellfire PRIVATE
+    glfw
+)
+
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 14)
       target_link_libraries(Hellfire PRIVATE $<$<CONFIG:Debug>:stdc++exp>)
 endif()

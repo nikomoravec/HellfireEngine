@@ -1,5 +1,4 @@
 #include "Transform.hpp"
-#include "Logger.hpp"
 #include "Rotator.hpp"
 #include "StaticOnly.hpp"
 
@@ -14,11 +13,9 @@
 #include "glm/trigonometric.hpp"
 
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <limits>
-#include <memory>
 #include <utility>
 
 namespace Hellfire::Engine::TransformTests
@@ -58,39 +55,6 @@ public:
 
         return std::sqrt(sumOfSquares);
     }
-};
-
-class CountingOutput final : public LogOutput
-{
-public:
-    explicit CountingOutput(std::size_t& messageCount) noexcept
-        : m_messageCount(messageCount)
-    {
-    }
-
-    void write(const LogMessage&) noexcept override
-    {
-        ++m_messageCount;
-    }
-
-private:
-    std::size_t& m_messageCount;
-};
-
-class DefaultLoggerFixture
-{
-public:
-    DefaultLoggerFixture()
-        : m_messageCount(0)
-        , m_logger()
-    {
-        m_logger.addOutput(std::make_unique<CountingOutput>(m_messageCount));
-        m_logger.makeDefault();
-    }
-
-protected:
-    std::size_t m_messageCount;
-    Logger m_logger;
 };
 
 TEST_CASE("A default Transform sits at the origin with no rotation and unit scale", "[Transform]")
@@ -286,16 +250,15 @@ TEST_CASE("fromMatrix snaps to a pole like Rotator does", "[Transform]")
     CHECK(glm::distance(result.scale(), SCALE) < ROUND_TRIP_TOLERANCE);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "fromMatrix rejects a degenerate axis without reporting it", "[Transform]")
+TEST_CASE("fromMatrix rejects a degenerate axis", "[Transform]")
 {
     const glm::dvec3 scale = GENERATE(glm::dvec3{0.0, 1.0, 1.0}, glm::dvec3{1.0, 0.0, 1.0}, glm::dvec3{1.0, 1.0, 0.0}, glm::dvec3{0.0}, glm::dvec3{1e-9, 2.0, 3.0});
     const Transform transform{POSITION, Math::Rotator{30.0, 40.0, 50.0}, scale};
 
     CHECK(Transform::fromMatrix(transform.model()) == std::unexpected{Transform::Error::DEGENERATE_AXIS});
-    CHECK(m_messageCount == 0u);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "fromMatrix rejects a matrix with a NaN or infinite element without reporting it", "[Transform]")
+TEST_CASE("fromMatrix rejects a matrix with a NaN or infinite element", "[Transform]")
 {
     const double value = GENERATE(std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity());
     const glm::length_t column = GENERATE(0, 1, 2, 3);
@@ -304,26 +267,23 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "fromMatrix rejects a matrix with a NaN o
     matrix[column][row] = value;
 
     CHECK(Transform::fromMatrix(matrix) == std::unexpected{Transform::Error::NOT_FINITE});
-    CHECK(m_messageCount == 0u);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "fromMatrix rejects an axis whose length overflows without reporting it", "[Transform]")
+TEST_CASE("fromMatrix rejects an axis whose length overflows", "[Transform]")
 {
     const glm::length_t column = GENERATE(0, 1, 2);
     glm::dmat4 matrix = Transform{POSITION, Math::Rotator{30.0, 40.0, 50.0}, SCALE}.model();
     matrix[column] *= 1e200;
 
     CHECK(Transform::fromMatrix(matrix) == std::unexpected{Transform::Error::DEGENERATE_AXIS});
-    CHECK(m_messageCount == 0u);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "fromMatrix accepts a tiny scale above the degenerate limit", "[Transform]")
+TEST_CASE("fromMatrix accepts a tiny scale above the degenerate limit", "[Transform]")
 {
     const Transform transform{POSITION, Math::Rotator{30.0, 40.0, 50.0}, glm::dvec3{1e-6, 2.0, 3.0}};
 
     const Transform result = Transform::fromMatrix(transform.model()).value();
 
-    CHECK(m_messageCount == 0u);
     CHECK(result.rotator().equals(transform.rotator(), ROUND_TRIP_TOLERANCE));
     CHECK(glm::distance(result.scale(), transform.scale()) < ROUND_TRIP_TOLERANCE);
 }

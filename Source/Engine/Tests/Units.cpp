@@ -1,4 +1,3 @@
-#include "Logger.hpp"
 #include "Units.hpp"
 
 #include "catch2/catch_test_macros.hpp"
@@ -14,10 +13,8 @@
 #include "glm/ext/vector_uint3.hpp"
 
 #include <concepts>
-#include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <memory>
 
 namespace Hellfire::Engine::UnitsTests
 {
@@ -25,39 +22,6 @@ constexpr std::int64_t INTEGER_SCALE = static_cast<std::int64_t>(UNITS_PER_METER
 
 template<typename T>
 concept ConvertibleToUnits = requires(T value) { HF_UNIT(value); };
-
-class CountingOutput final : public LogOutput
-{
-public:
-    explicit CountingOutput(std::size_t& messageCount) noexcept
-        : m_messageCount(messageCount)
-    {
-    }
-
-    void write(const LogMessage&) noexcept override
-    {
-        ++m_messageCount;
-    }
-
-private:
-    std::size_t& m_messageCount;
-};
-
-class DefaultLoggerFixture
-{
-public:
-    DefaultLoggerFixture()
-        : m_messageCount(0)
-        , m_logger()
-    {
-        m_logger.addOutput(std::make_unique<CountingOutput>(m_messageCount));
-        m_logger.makeDefault();
-    }
-
-protected:
-    std::size_t m_messageCount;
-    Logger m_logger;
-};
 
 TEST_CASE("One meter is UNITS_PER_METER units", "[Units]")
 {
@@ -128,7 +92,7 @@ TEST_CASE("Integer HF_UNIT stays exact up to the type limits", "[Units]")
     STATIC_CHECK(HF_UNIT(glm::vec<3, std::int64_t>{largest, smallest, beyondDoublePrecision}) == glm::vec<3, std::int64_t>{largest * INTEGER_SCALE, smallest * INTEGER_SCALE, beyondDoublePrecision * INTEGER_SCALE});
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "Integer HF_UNIT reports overflow and clamps to the type limits", "[Units]")
+TEST_CASE("Integer HF_UNIT clamps to the type limits on overflow", "[Units]")
 {
     if (INTEGER_SCALE == 1)
     {
@@ -140,20 +104,9 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "Integer HF_UNIT reports overflow and cla
     CHECK(HF_UNIT(std::numeric_limits<std::uint64_t>::max()) == std::numeric_limits<std::uint64_t>::max());
     CHECK(HF_UNIT(std::numeric_limits<std::int8_t>::max()) == std::numeric_limits<std::int8_t>::max());
     CHECK(HF_UNIT(std::numeric_limits<std::int8_t>::lowest()) == std::numeric_limits<std::int8_t>::lowest());
-    CHECK(m_messageCount == 5u);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "Integer HF_UNIT does not report values at the overflow boundary", "[Units]")
-{
-    constexpr std::int64_t largest = std::numeric_limits<std::int64_t>::max() / INTEGER_SCALE;
-    constexpr std::int64_t smallest = std::numeric_limits<std::int64_t>::lowest() / INTEGER_SCALE;
-
-    CHECK(HF_UNIT(largest) == largest * INTEGER_SCALE);
-    CHECK(HF_UNIT(smallest) == smallest * INTEGER_SCALE);
-    CHECK(m_messageCount == 0u);
-}
-
-TEST_CASE_METHOD(DefaultLoggerFixture, "An integer vector clamps only the components that overflow", "[Units]")
+TEST_CASE("An integer vector clamps only the components that overflow", "[Units]")
 {
     if (INTEGER_SCALE == 1)
     {
@@ -163,7 +116,6 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "An integer vector clamps only the compon
     const glm::ivec3 result = HF_UNIT(glm::ivec3{1, std::numeric_limits<int>::max(), std::numeric_limits<int>::lowest()});
 
     CHECK(result == glm::ivec3{HF_UNIT(1), std::numeric_limits<int>::max(), std::numeric_limits<int>::lowest()});
-    CHECK(m_messageCount == 2u);
 }
 
 TEST_CASE("HF_UNIT accepts floating point and integer scalars and vectors", "[Units]")

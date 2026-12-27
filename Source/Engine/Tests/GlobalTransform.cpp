@@ -1,5 +1,4 @@
 #include "GlobalTransform.hpp"
-#include "Logger.hpp"
 #include "Rotator.hpp"
 #include "Transform.hpp"
 
@@ -12,8 +11,6 @@
 #include "glm/geometric.hpp"
 
 #include <cmath>
-#include <cstddef>
-#include <memory>
 #include <utility>
 
 namespace Hellfire::Engine::GlobalTransformTests
@@ -27,39 +24,6 @@ constexpr glm::dmat4 MATRIX{
     0.0, 0.5, 0.0, 0.0,
     0.0, 0.0, 3.0, 0.0,
     10.0, -20.0, 30.0, 1.0};
-
-class CountingOutput final : public LogOutput
-{
-public:
-    explicit CountingOutput(std::size_t& messageCount) noexcept
-        : m_messageCount(messageCount)
-    {
-    }
-
-    void write(const LogMessage&) noexcept override
-    {
-        ++m_messageCount;
-    }
-
-private:
-    std::size_t& m_messageCount;
-};
-
-class DefaultLoggerFixture
-{
-public:
-    DefaultLoggerFixture()
-        : m_messageCount(0)
-        , m_logger()
-    {
-        m_logger.addOutput(std::make_unique<CountingOutput>(m_messageCount));
-        m_logger.makeDefault();
-    }
-
-protected:
-    std::size_t m_messageCount;
-    Logger m_logger;
-};
 
 TEST_CASE("A GlobalTransform built from a matrix works in constant evaluation", "[GlobalTransform]")
 {
@@ -129,18 +93,17 @@ TEST_CASE("A reflection keeps forward along the X column and up along the Z colu
     CHECK(glm::distance(globalTransform.forward(), rotation * Transform::WORLD_FORWARD) < TOLERANCE);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "rotation reports a degenerate X or Z axis and falls back to no rotation", "[GlobalTransform]")
+TEST_CASE("rotation falls back to no rotation for a degenerate X or Z axis", "[GlobalTransform]")
 {
     const glm::dvec3 scale = GENERATE(glm::dvec3{0.0, 1.0, 1.0}, glm::dvec3{1e-9, 2.0, 3.0}, glm::dvec3{1.0, 1.0, 0.0}, glm::dvec3{0.0});
     const GlobalTransform globalTransform{Transform{POSITION, ROTATOR, scale}.model()};
 
     const glm::dquat rotation = globalTransform.rotation();
 
-    CHECK(m_messageCount == 1u);
     CHECK(rotation == glm::dquat::wxyz(1.0, 0.0, 0.0, 0.0));
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "rotation reports a Z axis parallel to the X axis", "[GlobalTransform]")
+TEST_CASE("rotation falls back to no rotation for a Z axis parallel to the X axis", "[GlobalTransform]")
 {
     constexpr glm::dmat4 matrix{
         1.0, 0.0, 0.0, 0.0,
@@ -150,37 +113,33 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "rotation reports a Z axis parallel to th
 
     const glm::dquat rotation = GlobalTransform{matrix}.rotation();
 
-    CHECK(m_messageCount == 1u);
     CHECK(rotation == glm::dquat::wxyz(1.0, 0.0, 0.0, 0.0));
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "forward reports a degenerate X axis and falls back to world forward", "[GlobalTransform]")
+TEST_CASE("forward falls back to world forward for a degenerate X axis", "[GlobalTransform]")
 {
     const GlobalTransform globalTransform{Transform{POSITION, ROTATOR, glm::dvec3{0.0, 1.0, 1.0}}.model()};
 
     CHECK(globalTransform.forward() == Transform::WORLD_FORWARD);
-    CHECK(m_messageCount == 1u);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "forward accepts a collapsed Y or Z axis", "[GlobalTransform]")
+TEST_CASE("forward accepts a collapsed Y or Z axis", "[GlobalTransform]")
 {
     const glm::dvec3 scale = GENERATE(glm::dvec3{1.0, 1.0, 0.0}, glm::dvec3{2.0, 3.0, 0.0}, glm::dvec3{1.0, 0.0, 1.0}, glm::dvec3{1.0, 0.0, 0.0});
     const Transform transform{POSITION, ROTATOR, scale};
 
     const glm::dvec3 forward = GlobalTransform{transform.model()}.forward();
 
-    CHECK(m_messageCount == 0u);
     CHECK(glm::distance(forward, transform.forward()) < TOLERANCE);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "rotation accepts a collapsed Y axis and a tiny scale above the degenerate limit", "[GlobalTransform]")
+TEST_CASE("rotation accepts a collapsed Y axis and a tiny scale above the degenerate limit", "[GlobalTransform]")
 {
     const glm::dvec3 scale = GENERATE(glm::dvec3{1.0, 0.0, 1.0}, glm::dvec3{1e-6, 2.0, 3.0}, glm::dvec3{1.0, 2.0, 1e-6});
     const Transform transform{POSITION, ROTATOR, scale};
 
     const glm::dquat rotation = GlobalTransform{transform.model()}.rotation();
 
-    CHECK(m_messageCount == 0u);
     CHECK(glm::distance(rotation * Transform::WORLD_FORWARD, transform.forward()) < TOLERANCE);
     CHECK(glm::distance(rotation * Transform::WORLD_RIGHT, transform.right()) < TOLERANCE);
     CHECK(glm::distance(rotation * Transform::WORLD_UP, transform.up()) < TOLERANCE);

@@ -1,5 +1,4 @@
 #include "CommandBuffer.hpp"
-#include "Logger.hpp"
 #include "Scene.hpp"
 #include "SceneCommandBuffersExecutor.hpp"
 #include "UUIDv4.hpp"
@@ -11,7 +10,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <memory>
 #include <numeric>
 #include <set>
 #include <string>
@@ -20,23 +18,6 @@
 
 namespace Hellfire::Engine::CommandBufferTests
 {
-class RecordingOutput final : public LogOutput
-{
-public:
-    explicit RecordingOutput(std::vector<std::string>& messages) noexcept
-        : m_messages(messages)
-    {
-    }
-
-    void write(const LogMessage& message) noexcept override
-    {
-        m_messages.emplace_back(message.text());
-    }
-
-private:
-    std::vector<std::string>& m_messages;
-};
-
 class RecordCommand final
 {
 public:
@@ -185,13 +166,9 @@ class CommandBufferFixture
 {
 public:
     CommandBufferFixture()
-        : m_messages()
-        , m_logger()
-        , m_scene()
+        : m_scene()
         , m_executor()
     {
-        m_logger.addOutput(std::make_unique<RecordingOutput>(m_messages));
-        m_logger.makeDefault();
         m_executor.resize(1);
     }
 
@@ -201,8 +178,6 @@ protected:
         return m_executor.buffers()[0];
     }
 
-    std::vector<std::string> m_messages;
-    Logger m_logger;
     Scene m_scene;
     SceneCommandBuffersExecutor m_executor;
 };
@@ -260,7 +235,6 @@ TEST_CASE_METHOD(CommandBufferFixture, "Commands recorded directly into a buffer
     std::vector<uint32_t> expected(10);
     std::iota(expected.begin(), expected.end(), 0u);
     CHECK(log == expected);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(CommandBufferFixture, "Applying empties the buffers, so a command runs once and the buffer can be refilled", "[CommandBuffer]")

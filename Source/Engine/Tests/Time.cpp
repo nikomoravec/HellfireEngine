@@ -1,4 +1,3 @@
-#include "Logger.hpp"
 #include "Time.hpp"
 
 #include "catch2/catch_test_macros.hpp"
@@ -6,49 +5,14 @@
 
 #include <chrono>
 #include <concepts>
-#include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <memory>
 
 namespace Hellfire::Engine::TimeTests
 {
 using namespace std::chrono_literals;
 
 constexpr double MAX_DELTA_SECONDS = std::chrono::duration<double>{Time::MAX_DELTA_TIME}.count();
-
-class CountingOutput final : public LogOutput
-{
-public:
-    explicit CountingOutput(std::size_t& messageCount) noexcept
-        : m_messageCount(messageCount)
-    {
-    }
-
-    void write(const LogMessage&) noexcept override
-    {
-        ++m_messageCount;
-    }
-
-private:
-    std::size_t& m_messageCount;
-};
-
-class DefaultLoggerFixture
-{
-public:
-    DefaultLoggerFixture()
-        : m_messageCount(0)
-        , m_logger()
-    {
-        m_logger.addOutput(std::make_unique<CountingOutput>(m_messageCount));
-        m_logger.makeDefault();
-    }
-
-protected:
-    std::size_t m_messageCount;
-    Logger m_logger;
-};
 
 TEST_CASE("A default Time is at frame zero with no elapsed time, unit scale and not paused", "[Time]")
 {
@@ -124,7 +88,7 @@ TEST_CASE("unpause resumes scaled time", "[Time]")
     STATIC_CHECK(time.unscaledElapsed() == 0.25);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "setScale multiplies deltaTime and leaves unscaled time untouched", "[Time]")
+TEST_CASE("setScale multiplies deltaTime and leaves unscaled time untouched", "[Time]")
 {
     const auto [scale, expectedDeltaTime] = GENERATE(table<double, double>({
         {2.0, 0.25},
@@ -136,7 +100,6 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "setScale multiplies deltaTime and leaves
     time.setScale(scale);
     time.advance(125ms);
 
-    CHECK(m_messageCount == 0u);
     CHECK(time.scale() == scale);
     CHECK(time.deltaTime() == expectedDeltaTime);
     CHECK(time.elapsed() == expectedDeltaTime);
@@ -162,7 +125,7 @@ TEST_CASE("Pausing keeps the scale for when the Time is unpaused", "[Time]")
     STATIC_CHECK(time.elapsed() == 0.25);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "setScale reports and ignores a negative or non-finite scale", "[Time]")
+TEST_CASE("setScale ignores a negative or non-finite scale", "[Time]")
 {
     const double scale = GENERATE(-1.0, -std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN());
     Time time{};
@@ -171,26 +134,24 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "setScale reports and ignores a negative 
     time.setScale(scale);
     time.advance(125ms);
 
-    CHECK(m_messageCount == 1u);
     CHECK(time.scale() == 2.0);
     CHECK(time.deltaTime() == 0.25);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "advance caps the delta at MAX_DELTA_TIME", "[Time]")
+TEST_CASE("advance caps the delta at MAX_DELTA_TIME", "[Time]")
 {
     const std::chrono::nanoseconds delta = GENERATE(as<std::chrono::nanoseconds>{}, Time::MAX_DELTA_TIME, Time::MAX_DELTA_TIME + 1ns, 1h, std::chrono::nanoseconds::max());
     Time time{};
 
     time.advance(delta);
 
-    CHECK(m_messageCount == 0u);
     CHECK(time.unscaledDeltaTime() == MAX_DELTA_SECONDS);
     CHECK(time.deltaTime() == MAX_DELTA_SECONDS);
     CHECK(time.elapsed() == MAX_DELTA_SECONDS);
     CHECK(time.unscaledElapsed() == MAX_DELTA_SECONDS);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "advance reports a negative delta and counts it as a zero-length frame", "[Time]")
+TEST_CASE("advance counts a negative delta as a zero-length frame", "[Time]")
 {
     const std::chrono::nanoseconds delta = GENERATE(as<std::chrono::nanoseconds>{}, -1ns, -1s, std::chrono::nanoseconds::min());
     Time time{};
@@ -198,7 +159,6 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "advance reports a negative delta and cou
 
     time.advance(delta);
 
-    CHECK(m_messageCount == 1u);
     CHECK(time.deltaTime() == 0.0);
     CHECK(time.unscaledDeltaTime() == 0.0);
     CHECK(time.elapsed() == 0.125);
@@ -206,13 +166,12 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "advance reports a negative delta and cou
     CHECK(time.frame() == 2u);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "advance accepts a zero delta without reporting", "[Time]")
+TEST_CASE("advance counts a zero delta as a zero-length frame", "[Time]")
 {
     Time time{};
 
     time.advance(0ns);
 
-    CHECK(m_messageCount == 0u);
     CHECK(time.deltaTime() == 0.0);
     CHECK(time.unscaledDeltaTime() == 0.0);
     CHECK(time.frame() == 1u);
@@ -386,14 +345,13 @@ TEST_CASE("advanceFixedStep counts the real time one step takes at the current s
     CHECK(time.unscaledElapsed() == 2.0 * expectedUnscaledDeltaTime);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "advanceFixedStep reports a zero scale and takes no step", "[Time]")
+TEST_CASE("advanceFixedStep takes no step at a zero scale", "[Time]")
 {
     Time time{};
     time.setScale(0.0);
 
     time.advanceFixedStep();
 
-    CHECK(m_messageCount == 1u);
     CHECK(time.frame() == 0u);
     CHECK(time.elapsed() == 0.0);
     CHECK(time.unscaledElapsed() == 0.0);

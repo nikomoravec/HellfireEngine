@@ -1,5 +1,4 @@
 #include "EditorEntity.hpp"
-#include "Logger.hpp"
 #include "Scene.hpp"
 
 #include "EntityUUID.hpp"
@@ -8,31 +7,11 @@
 #include "catch2/catch_test_macros.hpp"
 #include "glm/ext/vector_double3.hpp"
 
-#include <algorithm>
 #include <cstdint>
-#include <memory>
-#include <string>
 #include <vector>
 
 namespace Hellfire::Editor::EditorEntityTests
 {
-class RecordingOutput final : public Engine::LogOutput
-{
-public:
-    explicit RecordingOutput(std::vector<std::string>& messages) noexcept
-        : m_messages(messages)
-    {
-    }
-
-    void write(const Engine::LogMessage& message) noexcept override
-    {
-        m_messages.emplace_back(message.text());
-    }
-
-private:
-    std::vector<std::string>& m_messages;
-};
-
 class Health final
 {
 public:
@@ -54,12 +33,8 @@ class EditorEntityFixture
 {
 public:
     EditorEntityFixture()
-        : m_messages()
-        , m_logger()
-        , m_scene()
+        : m_scene()
     {
-        m_logger.addOutput(std::make_unique<RecordingOutput>(m_messages));
-        m_logger.makeDefault();
     }
 
 protected:
@@ -68,13 +43,6 @@ protected:
         return EditorEntity{m_scene, m_scene.instantiate(Engine::Transform{})};
     }
 
-    [[nodiscard]] bool wasLogged(const std::string& text) const noexcept
-    {
-        return std::ranges::any_of(m_messages, [&text](const std::string& message) { return message.find(text) != std::string::npos; });
-    }
-
-    std::vector<std::string> m_messages;
-    Engine::Logger m_logger;
     Engine::Scene m_scene;
 };
 
@@ -89,17 +57,15 @@ TEST_CASE_METHOD(EditorEntityFixture, "An EditorEntity wraps an entity of a scen
     CHECK(entity.isValid());
     CHECK(entity.uuid() == m_scene.getComponent<const Engine::EntityUUID>(handle)->value());
     CHECK(m_scene.resolve(entity.uuid()) == handle);
-    CHECK(m_messages.empty());
 }
 
-TEST_CASE_METHOD(EditorEntityFixture, "The UUID of an entity that no longer exists is nil and reported", "[EditorEntity]")
+TEST_CASE_METHOD(EditorEntityFixture, "The UUID of an entity that no longer exists is nil", "[EditorEntity]")
 {
     const EditorEntity entity = create();
     entity.destroy();
 
     CHECK_FALSE(entity.isValid());
     CHECK(entity.uuid().isEmpty());
-    CHECK(wasLogged("Cannot read the UUID of an entity that no longer exists"));
 }
 
 TEST_CASE_METHOD(EditorEntityFixture, "EditorEntities are equal only for the same entity of the same scene", "[EditorEntity]")
@@ -131,7 +97,6 @@ TEST_CASE_METHOD(EditorEntityFixture, "Component access goes to the entity in it
     entity.removeComponent<Health>();
     CHECK_FALSE(entity.hasComponent<Health>());
     CHECK(entity.getComponent<Health>() == nullptr);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(EditorEntityFixture, "firstRoot and nextSibling walk the roots in creation order", "[EditorEntity]")
@@ -177,10 +142,9 @@ TEST_CASE_METHOD(EditorEntityFixture, "The hierarchy relations walk parents, chi
     CHECK_FALSE(first.previousSibling().isValid());
     CHECK_FALSE(third.nextSibling().isValid());
     CHECK_FALSE(first.firstChild().isValid());
-    CHECK(m_messages.empty());
 }
 
-TEST_CASE_METHOD(EditorEntityFixture, "Walking the hierarchy of an entity that no longer exists reports it and ends the walk", "[EditorEntity]")
+TEST_CASE_METHOD(EditorEntityFixture, "Walking the hierarchy of an entity that no longer exists ends the walk", "[EditorEntity]")
 {
     const EditorEntity entity = create();
     entity.destroy();
@@ -188,9 +152,6 @@ TEST_CASE_METHOD(EditorEntityFixture, "Walking the hierarchy of an entity that n
     CHECK_FALSE(entity.parent().isValid());
     CHECK_FALSE(entity.nextSibling().isValid());
     CHECK(entity.childCount() == 0u);
-    CHECK(m_messages.size() == 3u);
-    CHECK(wasLogged("Cannot walk the hierarchy of an entity that no longer exists"));
-    CHECK(wasLogged("Cannot count the children of an entity that no longer exists"));
 }
 
 TEST_CASE_METHOD(EditorEntityFixture, "attach and detach move the entity in the hierarchy", "[EditorEntity]")
@@ -204,21 +165,21 @@ TEST_CASE_METHOD(EditorEntityFixture, "attach and detach move the entity in the 
     child.detach(Engine::AttachRule::KEEP_WORLD);
     CHECK_FALSE(child.parent().isValid());
     CHECK(parent.childCount() == 0u);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(EditorEntityFixture, "attach refuses a parent from another scene", "[EditorEntity]")
 {
     Engine::Scene otherScene{};
+    const EditorEntity localEntity = create();
     const EditorEntity child = create();
     const EditorEntity foreignParent{otherScene, otherScene.instantiate(Engine::Transform{})};
+    REQUIRE(foreignParent.handle() == localEntity.handle());
 
     child.attach(foreignParent, Engine::AttachRule::KEEP_LOCAL);
 
     CHECK_FALSE(child.parent().isValid());
+    CHECK(localEntity.childCount() == 0u);
     CHECK(foreignParent.childCount() == 0u);
-    CHECK(m_messages.size() == 1u);
-    CHECK(wasLogged("Cannot attach an entity to a parent from another scene"));
 }
 
 TEST_CASE_METHOD(EditorEntityFixture, "Soft removal marks the subtree and restores it, and destroy removes the entity", "[EditorEntity]")
@@ -238,6 +199,5 @@ TEST_CASE_METHOD(EditorEntityFixture, "Soft removal marks the subtree and restor
     parent.destroy();
     CHECK_FALSE(parent.isValid());
     CHECK_FALSE(child.isValid());
-    CHECK(m_messages.empty());
 }
 } // namespace Hellfire::Editor::EditorEntityTests

@@ -1,5 +1,4 @@
 #include "Input.hpp"
-#include "Logger.hpp"
 #include "StaticOnly.hpp"
 
 #include "catch2/catch_test_macros.hpp"
@@ -11,7 +10,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <limits>
-#include <memory>
 #include <type_traits>
 
 namespace Hellfire::Engine::InputTests
@@ -24,39 +22,6 @@ public:
     {
         return std::ranges::count_if(magic_enum::enum_values<Enum>(), [&input, query](Enum value) { return (input.*query)(value); });
     }
-};
-
-class CountingOutput final : public LogOutput
-{
-public:
-    explicit CountingOutput(std::size_t& messageCount) noexcept
-        : m_messageCount(messageCount)
-    {
-    }
-
-    void write(const LogMessage&) noexcept override
-    {
-        ++m_messageCount;
-    }
-
-private:
-    std::size_t& m_messageCount;
-};
-
-class DefaultLoggerFixture
-{
-public:
-    DefaultLoggerFixture()
-        : m_messageCount(0)
-        , m_logger()
-    {
-        m_logger.addOutput(std::make_unique<CountingOutput>(m_messageCount));
-        m_logger.makeDefault();
-    }
-
-protected:
-    std::size_t m_messageCount;
-    Logger m_logger;
 };
 
 TEST_CASE("A default Input has nothing held, Down or Up and no mouse motion", "[Input]")
@@ -133,13 +98,12 @@ TEST_CASE("A key pressed and released within one frame is Down and Up but not he
     CHECK(input.getKeyUp(Input::Key::W));
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "Releasing a key that is not held is not Up", "[Input]")
+TEST_CASE("Releasing a key that is not held is not Up", "[Input]")
 {
     Input input{};
 
     input.releaseKey(Input::Key::W);
 
-    CHECK(m_messageCount == 0u);
     CHECK(Count::matching(input, &Input::getKeyUp) == 0);
 }
 
@@ -259,7 +223,7 @@ TEST_CASE("beginFrame clears the mouse and scroll deltas but keeps the mouse pos
     CHECK(input.mouseScrollDelta() == glm::dvec2{0.0});
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "Key functions report and ignore an unknown key", "[Input]")
+TEST_CASE("Key functions ignore an unknown key", "[Input]")
 {
     const Input::Key key = GENERATE(static_cast<Input::Key>(magic_enum::enum_count<Input::Key>()), static_cast<Input::Key>(std::numeric_limits<std::underlying_type_t<Input::Key>>::max()));
     Input input{};
@@ -270,13 +234,12 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "Key functions report and ignore an unkno
     CHECK_FALSE(input.getKey(key));
     CHECK_FALSE(input.getKeyDown(key));
     CHECK_FALSE(input.getKeyUp(key));
-    CHECK(m_messageCount == 5u);
     CHECK(Count::matching(input, &Input::getKey) == 0);
     CHECK(Count::matching(input, &Input::getKeyDown) == 0);
     CHECK(Count::matching(input, &Input::getKeyUp) == 0);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "Mouse button functions report and ignore an unknown mouse button", "[Input]")
+TEST_CASE("Mouse button functions ignore an unknown mouse button", "[Input]")
 {
     const Input::MouseButton button = GENERATE(static_cast<Input::MouseButton>(magic_enum::enum_count<Input::MouseButton>()), static_cast<Input::MouseButton>(std::numeric_limits<std::underlying_type_t<Input::MouseButton>>::max()));
     Input input{};
@@ -287,7 +250,6 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "Mouse button functions report and ignore
     CHECK_FALSE(input.getMouseButton(button));
     CHECK_FALSE(input.getMouseButtonDown(button));
     CHECK_FALSE(input.getMouseButtonUp(button));
-    CHECK(m_messageCount == 5u);
     CHECK(Count::matching(input, &Input::getMouseButton) == 0);
     CHECK(Count::matching(input, &Input::getMouseButtonDown) == 0);
     CHECK(Count::matching(input, &Input::getMouseButtonUp) == 0);

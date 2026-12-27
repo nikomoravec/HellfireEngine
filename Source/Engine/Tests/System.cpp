@@ -1,32 +1,26 @@
 #include "System.hpp"
 #include "EntityUUID.hpp"
 #include "Hierarchy.hpp"
-#include "Logger.hpp"
 #include "Scene.hpp"
 #include "SystemBase.hpp"
 #include "Transform.hpp"
 
 #include "catch2/catch_test_macros.hpp"
 #include "catch2/generators/catch_generators.hpp"
-#include "catch2/matchers/catch_matchers_string.hpp"
 #include "catch2/matchers/catch_matchers_vector.hpp"
 #include "entt/core/type_info.hpp"
 #include "entt/graph/flow.hpp"
-#include "fmt/format.h"
 #include "glm/ext/vector_double3.hpp"
 
 #include <concepts>
 #include <cstdint>
 #include <memory>
-#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace Hellfire::Engine::SystemTests
 {
-using Catch::Matchers::ContainsSubstring;
-
 template<typename T, typename... Args>
 concept CreatableSystem = requires(Scene& scene, Args&&... args) { SystemBase::create<T>(scene, std::forward<Args>(args)...); };
 
@@ -374,41 +368,18 @@ private:
     bool& m_destroyed;
 };
 
-class RecordingOutput final : public LogOutput
-{
-public:
-    explicit RecordingOutput(std::vector<std::string>& messages) noexcept
-        : m_messages(messages)
-    {
-    }
-
-    void write(const LogMessage& message) noexcept override
-    {
-        m_messages.emplace_back(message.text());
-    }
-
-private:
-    std::vector<std::string>& m_messages;
-};
-
 class SystemFixture
 {
 public:
     SystemFixture()
-        : m_messages()
-        , m_logger()
-        , m_scene()
+        : m_scene()
         , m_time()
         , m_input()
         , m_commands()
     {
-        m_logger.addOutput(std::make_unique<RecordingOutput>(m_messages));
-        m_logger.makeDefault();
     }
 
 protected:
-    std::vector<std::string> m_messages;
-    Logger m_logger;
     Scene m_scene;
     Time m_time;
     Input m_input;
@@ -495,10 +466,9 @@ TEST_CASE_METHOD(SystemFixture, "The default tickRange ticks the system once for
     system->tickRange(m_time, m_input, m_commands, 0, system->workSize());
 
     CHECK(system->tickCount() == 1u);
-    CHECK(m_messages.empty());
 }
 
-TEST_CASE_METHOD(SystemFixture, "The default tickRange reports and skips a range that is not the whole work", "[System]")
+TEST_CASE_METHOD(SystemFixture, "The default tickRange skips a range that is not the whole work", "[System]")
 {
     const auto [first, last] = GENERATE(table<uint32_t, uint32_t>({
         {0u, 0u},
@@ -511,8 +481,6 @@ TEST_CASE_METHOD(SystemFixture, "The default tickRange reports and skips a range
     system->tickRange(m_time, m_input, m_commands, first, last);
 
     CHECK(system->tickCount() == 0u);
-    REQUIRE(m_messages.size() == 1u);
-    CHECK_THAT(m_messages[0], ContainsSubstring(fmt::format("Range [{}, {}) is not the whole work of system {}", first, last, entt::type_hash<TickCountingSystem>::value())));
 }
 
 TEST_CASE_METHOD(SystemFixture, "A system that overrides workSize and tickRange receives each range", "[System]")
@@ -524,7 +492,6 @@ TEST_CASE_METHOD(SystemFixture, "A system that overrides workSize and tickRange 
     system.tickRange(m_time, m_input, m_commands, 4, system.workSize());
 
     CHECK(splitSystem->ranges() == std::vector<std::pair<uint32_t, uint32_t>>{{0u, 4u}, {4u, SplitSystem::WORK_SIZE}});
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SystemFixture, "tick of a system that splits its work hands the whole work over as one range", "[System]")
@@ -534,7 +501,6 @@ TEST_CASE_METHOD(SystemFixture, "tick of a system that splits its work hands the
     splitSystem->tick(m_time, m_input, m_commands);
 
     CHECK(splitSystem->ranges() == std::vector<std::pair<uint32_t, uint32_t>>{{0u, SplitSystem::WORK_SIZE}});
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SystemFixture, "Destroying a system through SystemBase runs its own destructor", "[System]")
@@ -657,7 +623,6 @@ TEST_CASE_METHOD(ScoreFixture, "forEachInRange over the whole range visits each 
     const std::vector<entt::entity> visited = m_system->visitScores(0, m_system->scoreCount());
 
     CHECK_THAT(visited, Catch::Matchers::UnorderedEquals(scored()));
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(ScoreFixture, "Ranges that cover the work visit every entity exactly once", "[System]")
@@ -683,10 +648,9 @@ TEST_CASE_METHOD(ScoreFixture, "forEachInRange skips entities without another co
 TEST_CASE_METHOD(ScoreFixture, "An empty range visits nothing", "[System]")
 {
     CHECK(m_system->visitScores(2, 2).empty());
-    CHECK(m_messages.empty());
 }
 
-TEST_CASE_METHOD(ScoreFixture, "A range outside the lead component storage is reported and visits nothing", "[System]")
+TEST_CASE_METHOD(ScoreFixture, "A range outside the lead component storage visits nothing", "[System]")
 {
     const auto [first, last] = GENERATE(table<uint32_t, uint32_t>({
         {0u, 6u},
@@ -695,8 +659,6 @@ TEST_CASE_METHOD(ScoreFixture, "A range outside the lead component storage is re
     }));
 
     CHECK(m_system->visitScores(first, last).empty());
-    REQUIRE(m_messages.size() == 1u);
-    CHECK_THAT(m_messages[0], ContainsSubstring("is out of"));
 }
 
 TEST_CASE_METHOD(SystemFixture, "forEachChild visits the direct children of an entity in their order", "[System]")

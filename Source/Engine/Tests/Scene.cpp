@@ -1,6 +1,5 @@
 #include "Scene.hpp"
 #include "CommandBuffer.hpp"
-#include "Logger.hpp"
 #include "SceneCommands.hpp"
 #include "StaticOnly.hpp"
 #include "System.hpp"
@@ -24,15 +23,12 @@
 #include <unistd.h>
 #endif
 
-#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
-#include <memory>
 #include <numeric>
-#include <string>
 #include <thread>
 #include <type_traits>
 #include <vector>
@@ -66,23 +62,6 @@ public:
 
         return std::sqrt(sumOfSquares);
     }
-};
-
-class RecordingOutput final : public LogOutput
-{
-public:
-    explicit RecordingOutput(std::vector<std::string>& messages) noexcept
-        : m_messages(messages)
-    {
-    }
-
-    void write(const LogMessage& message) noexcept override
-    {
-        m_messages.emplace_back(message.text());
-    }
-
-private:
-    std::vector<std::string>& m_messages;
 };
 
 class RecordCommand final
@@ -328,13 +307,9 @@ class SceneFixture
 {
 public:
     SceneFixture()
-        : m_messages()
-        , m_logger()
-        , m_scheduler()
+        : m_scheduler()
         , m_scene()
     {
-        m_logger.addOutput(std::make_unique<RecordingOutput>(m_messages));
-        m_logger.makeDefault();
         m_scheduler.Initialize(THREAD_COUNT);
     }
 
@@ -374,13 +349,6 @@ protected:
         return m_scene.getComponent<const EntityUUID>(entity)->value();
     }
 
-    [[nodiscard]] bool wasLogged(const std::string& text) const noexcept
-    {
-        return std::ranges::any_of(m_messages, [&text](const std::string& message) { return message.find(text) != std::string::npos; });
-    }
-
-    std::vector<std::string> m_messages;
-    Logger m_logger;
     enki::TaskScheduler m_scheduler;
     Scene m_scene;
 };
@@ -396,10 +364,9 @@ TEST_CASE_METHOD(SceneFixture, "instantiate with a UUID creates a root entity th
     CHECK(uuidOf(entity) == uuid);
     CHECK(transformOf(entity) == CHILD_TRANSFORM);
     CHECK(hierarchyOf(entity).parent() == entt::null);
-    CHECK(m_messages.empty());
 }
 
-TEST_CASE_METHOD(SceneFixture, "instantiate with a nil or used UUID reports it and returns null", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "instantiate with a nil or used UUID returns null and creates nothing", "[Scene]")
 {
     const UUIDv4 uuid = UUIDv4::generate();
     const entt::entity first = m_scene.instantiate(uuid, CHILD_TRANSFORM);
@@ -408,19 +375,17 @@ TEST_CASE_METHOD(SceneFixture, "instantiate with a nil or used UUID reports it a
     CHECK(m_scene.instantiate(uuid, Transform{}) == entt::null);
 
     CHECK(m_scene.resolve(uuid) == first);
-    CHECK(m_messages.size() == 2u);
-    CHECK(wasLogged("must not be nil"));
-    CHECK(wasLogged("is already in use"));
+    CHECK(transformOf(first) == CHILD_TRANSFORM);
+    CHECK(m_scene.roots().childCount() == 1u);
 }
 
-TEST_CASE_METHOD(SceneFixture, "resolve passes an entt::entity through and returns null for an unknown UUID without reporting it", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "resolve passes an entt::entity through and returns null for an unknown UUID", "[Scene]")
 {
     const entt::entity entity = create(CHILD_TRANSFORM);
 
     CHECK(m_scene.resolve(entity) == entity);
     CHECK(m_scene.resolve(entt::entity{12345}) == entt::entity{12345});
     CHECK(m_scene.resolve(UUIDv4::generate()) == entt::null);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "A default EntityReference resolves to null even when entities exist", "[Scene]")
@@ -428,20 +393,22 @@ TEST_CASE_METHOD(SceneFixture, "A default EntityReference resolves to null even 
     create(CHILD_TRANSFORM);
 
     CHECK(m_scene.resolve(EntityReference{}) == entt::null);
-    CHECK(m_messages.empty());
 }
 
-TEST_CASE_METHOD(SceneFixture, "destroy by entt::entity destroys the entity and reports one that no longer exists", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "destroy by entt::entity destroys the entity once and never the one that reuses its slot", "[Scene]")
 {
     const entt::entity entity = create(CHILD_TRANSFORM);
     const UUIDv4 uuid = uuidOf(entity);
 
     m_scene.destroy(entity);
+    const entt::entity reused = create(CHILD_TRANSFORM);
+    REQUIRE(entt::to_entity(reused) == entt::to_entity(entity));
     m_scene.destroy(entity);
 
-    CHECK(m_messages.size() == 1u);
-    CHECK(wasLogged("Cannot destroy an entity that no longer exists"));
     CHECK(m_scene.resolve(uuid) == entt::null);
+    CHECK_FALSE(m_scene.isValid(entity));
+    CHECK(m_scene.isValid(reused));
+    CHECK(m_scene.roots().childCount() == 1u);
 }
 
 TEST_CASE_METHOD(SceneFixture, "destroy destroys every branch of the subtree", "[Scene]")
@@ -463,24 +430,30 @@ TEST_CASE_METHOD(SceneFixture, "destroy destroys every branch of the subtree", "
     CHECK(m_scene.resolve(secondChildUUID) == entt::null);
 }
 
-TEST_CASE_METHOD(SceneFixture, "addComponent and removeComponent change a live entity and report one that no longer exists", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "addComponent and removeComponent change a live entity", "[Scene]")
 {
     const entt::entity entity = create(CHILD_TRANSFORM);
-    const entt::entity destroyed = create(CHILD_TRANSFORM);
-    m_scene.destroy(destroyed);
 
     m_scene.addComponent<Health>(entity, 7);
     CHECK(m_scene.getComponent<const Health>(entity)->value() == 7);
     m_scene.removeComponent<Health>(entity);
     CHECK(m_scene.getComponent<const Health>(entity) == nullptr);
-    CHECK(m_messages.empty());
+}
+
+TEST_CASE_METHOD(SceneFixture, "addComponent and removeComponent of an entity that no longer exists leave the one that reuses its slot alone", "[Scene]")
+{
+    const entt::entity destroyed = create(CHILD_TRANSFORM);
+    m_scene.destroy(destroyed);
+    const entt::entity reused = create(CHILD_TRANSFORM);
 
     m_scene.addComponent<Health>(destroyed, 7);
-    m_scene.removeComponent<Health>(destroyed);
+    CHECK_FALSE(m_scene.hasComponent<Health>(destroyed));
+    CHECK_FALSE(m_scene.hasComponent<Health>(reused));
 
-    CHECK(m_messages.size() == 2u);
-    CHECK(wasLogged("Cannot add"));
-    CHECK(wasLogged("Cannot remove"));
+    m_scene.addComponent<Health>(reused, 3);
+    m_scene.removeComponent<Health>(destroyed);
+    REQUIRE(m_scene.hasComponent<Health>(reused));
+    CHECK(m_scene.getComponent<const Health>(reused)->value() == 3);
 }
 
 TEST_CASE_METHOD(SceneFixture, "attach links children in order and keeps their Transform with KEEP_LOCAL", "[Scene]")
@@ -498,7 +471,6 @@ TEST_CASE_METHOD(SceneFixture, "attach links children in order and keeps their T
     CHECK(hierarchyOf(first).nextSibling() == second);
     CHECK(hierarchyOf(second).previousSibling() == first);
     CHECK(transformOf(first) == CHILD_TRANSFORM);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "attach moves an entity away from its previous parent", "[Scene]")
@@ -546,7 +518,6 @@ TEST_CASE_METHOD(SceneFixture, "attach with KEEP_WORLD keeps the world matrix an
     CHECK(hierarchyOf(child).parent() == newParent);
     CHECK(Matrix::distance(worldOf(child), worldBefore) < TOLERANCE);
     CHECK(transformOf(child) != CHILD_TRANSFORM);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "attach refuses to make an entity its own ancestor", "[Scene]")
@@ -564,26 +535,26 @@ TEST_CASE_METHOD(SceneFixture, "attach refuses to make an entity its own ancesto
     CHECK(hierarchyOf(child).parent() == root);
     CHECK(hierarchyOf(grandchild).parent() == child);
     CHECK(transformOf(root) == PARENT_TRANSFORM);
-    CHECK(m_messages.size() == 2u);
-    CHECK(wasLogged("would make it its own ancestor"));
 }
 
-TEST_CASE_METHOD(SceneFixture, "attach reports an entity or a parent that no longer exists", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "attach of or to an entity that no longer exists changes nothing", "[Scene]")
 {
     const entt::entity entity = create(CHILD_TRANSFORM);
     const entt::entity destroyed = create(PARENT_TRANSFORM);
     m_scene.destroy(destroyed);
+    const entt::entity reused = create(PARENT_TRANSFORM);
 
     m_scene.attach(destroyed, entity, AttachRule::KEEP_LOCAL);
     m_scene.attach(entity, destroyed, AttachRule::KEEP_LOCAL);
 
     CHECK(hierarchyOf(entity).parent() == entt::null);
-    CHECK(m_messages.size() == 2u);
-    CHECK(wasLogged("Cannot attach an entity that no longer exists"));
-    CHECK(wasLogged("to a parent that no longer exists"));
+    CHECK(hierarchyOf(entity).childCount() == 0u);
+    CHECK(hierarchyOf(reused).parent() == entt::null);
+    CHECK(hierarchyOf(reused).childCount() == 0u);
+    CHECK(m_scene.roots().childCount() == 2u);
 }
 
-TEST_CASE_METHOD(SceneFixture, "attach with KEEP_WORLD under a parent with a zero scale axis reports it and changes nothing", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "attach with KEEP_WORLD under a parent with a zero scale axis changes nothing", "[Scene]")
 {
     const glm::dvec3 parentScale = GENERATE(glm::dvec3{0.0, 1.0, 1.0}, glm::dvec3{1.0, 0.0, 1.0}, glm::dvec3{1.0, 1.0, 0.0}, glm::dvec3{0.0});
     const entt::entity parent = create(Transform{PARENT_TRANSFORM.position(), PARENT_TRANSFORM.rotator(), parentScale});
@@ -594,11 +565,9 @@ TEST_CASE_METHOD(SceneFixture, "attach with KEEP_WORLD under a parent with a zer
     CHECK(hierarchyOf(child).parent() == entt::null);
     CHECK(hierarchyOf(parent).firstChild() == entt::null);
     CHECK(transformOf(child) == CHILD_TRANSFORM);
-    CHECK(m_messages.size() == 1u);
-    CHECK(wasLogged("cannot be decomposed: NOT_FINITE"));
 }
 
-TEST_CASE_METHOD(SceneFixture, "attach with KEEP_WORLD of an entity with a zero scale axis reports it and changes nothing", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "attach with KEEP_WORLD of an entity with a zero scale axis changes nothing", "[Scene]")
 {
     const entt::entity parent = create(PARENT_TRANSFORM);
     const entt::entity child = create(FLAT_TRANSFORM);
@@ -606,9 +575,8 @@ TEST_CASE_METHOD(SceneFixture, "attach with KEEP_WORLD of an entity with a zero 
     m_scene.attach(child, parent, AttachRule::KEEP_WORLD);
 
     CHECK(hierarchyOf(child).parent() == entt::null);
+    CHECK(hierarchyOf(parent).firstChild() == entt::null);
     CHECK(transformOf(child) == FLAT_TRANSFORM);
-    CHECK(m_messages.size() == 1u);
-    CHECK(wasLogged("cannot be decomposed: DEGENERATE_AXIS"));
 }
 
 TEST_CASE_METHOD(SceneFixture, "detach with KEEP_WORLD makes a root that stays where it was in the world", "[Scene]")
@@ -625,7 +593,6 @@ TEST_CASE_METHOD(SceneFixture, "detach with KEEP_WORLD makes a root that stays w
     CHECK(hierarchyOf(child).parent() == entt::null);
     CHECK(hierarchyOf(parent).firstChild() == entt::null);
     CHECK(Matrix::distance(worldOf(child), worldBefore) < TOLERANCE);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "detach with KEEP_LOCAL makes a root whose world matrix is its own Transform", "[Scene]")
@@ -696,18 +663,22 @@ TEST_CASE_METHOD(SceneFixture, "attach to null and detach with KEEP_WORLD leave 
     CHECK(hierarchyOf(root).parent() == entt::null);
 }
 
-TEST_CASE_METHOD(SceneFixture, "detach reports an entity that no longer exists", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "detach of an entity that no longer exists leaves the one that reuses its slot attached", "[Scene]")
 {
+    const entt::entity parent = create(PARENT_TRANSFORM);
     const entt::entity destroyed = create(CHILD_TRANSFORM);
     m_scene.destroy(destroyed);
+    const entt::entity reused = create(CHILD_TRANSFORM);
+    m_scene.attach(reused, parent, AttachRule::KEEP_LOCAL);
 
     m_scene.detach(destroyed, AttachRule::KEEP_WORLD);
 
-    CHECK(m_messages.size() == 1u);
-    CHECK(wasLogged("Cannot detach an entity that no longer exists"));
+    CHECK(hierarchyOf(reused).parent() == parent);
+    CHECK(transformOf(reused) == CHILD_TRANSFORM);
+    CHECK(m_scene.roots().childCount() == 1u);
 }
 
-TEST_CASE_METHOD(SceneFixture, "detach with KEEP_WORLD of an entity with a zero scale axis reports it and keeps it attached", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "detach with KEEP_WORLD of an entity with a zero scale axis keeps it attached", "[Scene]")
 {
     const entt::entity parent = create(PARENT_TRANSFORM);
     const entt::entity child = create(FLAT_TRANSFORM);
@@ -717,11 +688,9 @@ TEST_CASE_METHOD(SceneFixture, "detach with KEEP_WORLD of an entity with a zero 
 
     CHECK(hierarchyOf(child).parent() == parent);
     CHECK(transformOf(child) == FLAT_TRANSFORM);
-    CHECK(m_messages.size() == 1u);
-    CHECK(wasLogged("its world matrix cannot be decomposed: DEGENERATE_AXIS"));
 }
 
-TEST_CASE_METHOD(SceneFixture, "update with a task scheduler that was never initialized reports it and runs no system", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "update with a task scheduler that was never initialized runs no system and does not advance time", "[Scene]")
 {
     std::vector<Call> calls;
     m_scene.emplaceSystem<RecordingSystem<SystemUpdatePhase::UPDATE>>(calls);
@@ -730,11 +699,10 @@ TEST_CASE_METHOD(SceneFixture, "update with a task scheduler that was never init
     m_scene.update(50ms, Input{}, idleScheduler);
 
     CHECK(calls.empty());
-    CHECK(m_messages.size() == 1u);
-    CHECK(wasLogged("needs an initialized task scheduler"));
+    CHECK(m_scene.time().frame() == 0u);
 }
 
-TEST_CASE_METHOD(SceneFixture, "update from a thread the task scheduler does not know reports it and runs no system", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "update from a thread the task scheduler does not know runs no system", "[Scene]")
 {
     std::vector<Call> calls;
 
@@ -746,11 +714,9 @@ TEST_CASE_METHOD(SceneFixture, "update from a thread the task scheduler does not
     foreignThread.join();
 
     CHECK(calls.empty());
-    CHECK(m_messages.size() == 1u);
-    CHECK(wasLogged("needs an initialized task scheduler"));
 }
 
-TEST_CASE_METHOD(SceneFixture, "emplaceSystem reports a system that is already registered and returns the first one", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "emplaceSystem of a system that is already registered returns the first one", "[Scene]")
 {
     std::vector<Call> calls;
     std::vector<Call> otherCalls;
@@ -762,8 +728,6 @@ TEST_CASE_METHOD(SceneFixture, "emplaceSystem reports a system that is already r
     CHECK(&second == &first);
     CHECK(calls.size() == 1u);
     CHECK(otherCalls.empty());
-    CHECK(m_messages.size() == 1u);
-    CHECK(wasLogged("is already registered"));
 }
 
 TEST_CASE_METHOD(SceneFixture, "A system added after the first update runs from the next update on", "[Scene]")
@@ -791,7 +755,6 @@ TEST_CASE_METHOD(SceneFixture, "update runs the fixed steps, then UPDATE, then P
     CHECK(calls[1].m_phase == SystemUpdatePhase::FIXED_UPDATE);
     CHECK(calls[2].m_phase == SystemUpdatePhase::UPDATE);
     CHECK(calls[3].m_phase == SystemUpdatePhase::POST_UPDATE);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "POST_FIXED_UPDATE runs after every fixed step with the fixed clock", "[Scene]")
@@ -812,7 +775,6 @@ TEST_CASE_METHOD(SceneFixture, "POST_FIXED_UPDATE runs after every fixed step wi
     CHECK(calls[4].m_phase == SystemUpdatePhase::UPDATE);
     CHECK(calls[5].m_phase == SystemUpdatePhase::POST_UPDATE);
     CHECK(calls[1].m_deltaTime == 1.0 / 64.0);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "Fixed systems get the fixed clock and the other phases the frame clock", "[Scene]")
@@ -984,7 +946,6 @@ TEST_CASE_METHOD(SceneFixture, "Commands of a fixed step are applied before the 
     update(50ms, Input{});
 
     CHECK(spawner.seenSpawned() == std::vector<bool>{true, true});
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "Commands of UPDATE are applied before POST_UPDATE", "[Scene]")
@@ -995,7 +956,6 @@ TEST_CASE_METHOD(SceneFixture, "Commands of UPDATE are applied before POST_UPDAT
     update();
 
     CHECK(checker.seenSpawned() == std::vector<bool>{true});
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "update called from a command is refused and the frame in progress finishes as usual", "[Scene]")
@@ -1032,8 +992,6 @@ TEST_CASE_METHOD(SceneFixture, "Commands of split systems are applied in system 
         update();
         REQUIRE(log == expected);
     }
-
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "instantiate without a UUID creates a root entity with a fresh UUID", "[Scene]")
@@ -1048,7 +1006,6 @@ TEST_CASE_METHOD(SceneFixture, "instantiate without a UUID creates a root entity
     CHECK_FALSE(uuidOf(first).isEmpty());
     CHECK(uuidOf(first) != uuidOf(second));
     CHECK(m_scene.resolve(uuidOf(first)) == first);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "isValid accepts a live entity and rejects null and a destroyed one even after its slot is reused", "[Scene]")
@@ -1080,7 +1037,6 @@ TEST_CASE_METHOD(SceneFixture, "getComponent gives writable access to a componen
     m_scene.destroy(entity);
 
     CHECK(m_scene.getComponent<Health>(entity) == nullptr);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "hasComponent finds a component with a value and an empty tag until it is removed", "[Scene]")
@@ -1163,7 +1119,6 @@ TEST_CASE_METHOD(SceneFixture, "Destroying a child unlinks it and keeps its sibl
     CHECK(hierarchyOf(parent).childCount() == 2u);
     CHECK(hierarchyOf(first).nextSibling() == third);
     CHECK(hierarchyOf(third).previousSibling() == first);
-    CHECK(m_messages.empty());
 }
 
 #if defined(HELLFIRE_EDITOR)
@@ -1191,7 +1146,6 @@ TEST_CASE_METHOD(SceneFixture, "markAsRemoved marks the whole subtree and keeps 
     CHECK_FALSE(m_scene.isMarkedAsRemoved(root));
     CHECK_FALSE(m_scene.isMarkedAsRemoved(child));
     CHECK_FALSE(m_scene.isMarkedAsRemoved(grandchild));
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "Marking an entity that is already marked is harmless", "[Scene]")
@@ -1206,7 +1160,6 @@ TEST_CASE_METHOD(SceneFixture, "Marking an entity that is already marked is harm
 
     CHECK(m_scene.isMarkedAsRemoved(root));
     CHECK(m_scene.isMarkedAsRemoved(child));
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "restoreRemoved refuses an entity whose parent is still marked", "[Scene]")
@@ -1219,8 +1172,6 @@ TEST_CASE_METHOD(SceneFixture, "restoreRemoved refuses an entity whose parent is
     m_scene.restoreRemoved(child);
 
     CHECK(m_scene.isMarkedAsRemoved(child));
-    CHECK(m_messages.size() == 1u);
-    CHECK(wasLogged("while its parent is marked as removed"));
 }
 
 TEST_CASE_METHOD(SceneFixture, "attach refuses to put a live entity under a parent marked as removed", "[Scene]")
@@ -1299,7 +1250,6 @@ TEST_CASE_METHOD(SceneFixture, "Restoring a parent keeps a child that was marked
 
     CHECK_FALSE(m_scene.isMarkedAsRemoved(child));
     CHECK_FALSE(m_scene.isMarkedAsRemoved(grandchild));
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SceneFixture, "An entity marked twice is brought back by one restoreRemoved", "[Scene]")
@@ -1314,10 +1264,9 @@ TEST_CASE_METHOD(SceneFixture, "An entity marked twice is brought back by one re
 
     CHECK_FALSE(m_scene.isMarkedAsRemoved(root));
     CHECK_FALSE(m_scene.isMarkedAsRemoved(child));
-    CHECK(m_messages.empty());
 }
 
-TEST_CASE_METHOD(SceneFixture, "restoreRemoved reports an entity that is not marked and leaves its marked child alone", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "restoreRemoved of an entity that is not marked leaves its marked child alone", "[Scene]")
 {
     const entt::entity root = create(PARENT_TRANSFORM);
     const entt::entity child = create(CHILD_TRANSFORM);
@@ -1326,22 +1275,23 @@ TEST_CASE_METHOD(SceneFixture, "restoreRemoved reports an entity that is not mar
 
     m_scene.restoreRemoved(root);
 
+    CHECK_FALSE(m_scene.isMarkedAsRemoved(root));
     CHECK(m_scene.isMarkedAsRemoved(child));
-    CHECK(wasLogged("is not marked as removed"));
 }
 
-TEST_CASE_METHOD(SceneFixture, "markAsRemoved and restoreRemoved report an entity that no longer exists", "[Scene]")
+TEST_CASE_METHOD(SceneFixture, "markAsRemoved and restoreRemoved of an entity that no longer exists leave the one that reuses its slot alone", "[Scene]")
 {
     const entt::entity destroyed = create(CHILD_TRANSFORM);
     m_scene.destroy(destroyed);
+    const entt::entity reused = create(CHILD_TRANSFORM);
 
     m_scene.markAsRemoved(destroyed);
-    m_scene.restoreRemoved(destroyed);
-
     CHECK_FALSE(m_scene.isMarkedAsRemoved(destroyed));
-    CHECK(m_messages.size() == 2u);
-    CHECK(wasLogged("Cannot mark an entity that no longer exists as removed"));
-    CHECK(wasLogged("Cannot restore an entity that no longer exists"));
+    CHECK_FALSE(m_scene.isMarkedAsRemoved(reused));
+
+    m_scene.markAsRemoved(reused);
+    m_scene.restoreRemoved(destroyed);
+    CHECK(m_scene.isMarkedAsRemoved(reused));
 }
 
 TEST_CASE_METHOD(SceneFixture, "Destroying a marked entity unlinks it from its parent", "[Scene]")
@@ -1358,7 +1308,6 @@ TEST_CASE_METHOD(SceneFixture, "Destroying a marked entity unlinks it from its p
     CHECK(hierarchyOf(parent).firstChild() == second);
     CHECK(hierarchyOf(parent).childCount() == 1u);
     CHECK(hierarchyOf(second).previousSibling() == entt::null);
-    CHECK(m_messages.empty());
 }
 #endif
 

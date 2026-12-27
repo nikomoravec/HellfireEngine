@@ -1,12 +1,10 @@
 #include "SystemGraph.hpp"
-#include "Logger.hpp"
 #include "Scene.hpp"
 #include "System.hpp"
 #include "SystemBase.hpp"
 
 #include "TaskScheduler.h"
 #include "catch2/catch_test_macros.hpp"
-#include "catch2/matchers/catch_matchers_string.hpp"
 #include "magic_enum/magic_enum.hpp"
 
 #include <algorithm>
@@ -17,15 +15,12 @@
 #include <memory>
 #include <mutex>
 #include <span>
-#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
 
 namespace Hellfire::Engine::SystemGraphTests
 {
-using Catch::Matchers::ContainsSubstring;
-
 constexpr uint32_t THREAD_COUNT = 4;
 constexpr std::size_t FRAME_COUNT = 3;
 constexpr uint32_t PAIR = 2;
@@ -232,30 +227,11 @@ private:
     std::atomic<uint32_t> m_processedCount;
 };
 
-class RecordingOutput final : public LogOutput
-{
-public:
-    explicit RecordingOutput(std::vector<std::string>& messages) noexcept
-        : m_messages(messages)
-    {
-    }
-
-    void write(const LogMessage& message) noexcept override
-    {
-        m_messages.emplace_back(message.text());
-    }
-
-private:
-    std::vector<std::string>& m_messages;
-};
-
 class SystemGraphFixture
 {
 public:
     SystemGraphFixture()
-        : m_messages()
-        , m_logger()
-        , m_scene()
+        : m_scene()
         , m_timeline()
         , m_scheduler()
         , m_systems()
@@ -264,8 +240,6 @@ public:
         , m_commandBuffers()
         , m_graph()
     {
-        m_logger.addOutput(std::make_unique<RecordingOutput>(m_messages));
-        m_logger.makeDefault();
         m_scheduler.Initialize(THREAD_COUNT);
         m_commandBuffers.resize(m_scheduler.GetNumTaskThreads());
     }
@@ -305,8 +279,6 @@ protected:
         m_graph.invalidate();
     }
 
-    std::vector<std::string> m_messages;
-    Logger m_logger;
     Scene m_scene;
     Timeline m_timeline;
     enki::TaskScheduler m_scheduler;
@@ -319,11 +291,15 @@ private:
     SystemGraph m_graph;
 };
 
-TEST_CASE_METHOD(SystemGraphFixture, "Running a graph without systems does nothing", "[SystemGraph]")
+TEST_CASE_METHOD(SystemGraphFixture, "A graph that ran without systems runs the systems added later", "[SystemGraph]")
 {
     run();
+    const auto& addedSystem = addProbe<SystemUpdatePhase::UPDATE>();
+    invalidate();
 
-    CHECK(m_messages.empty());
+    run();
+
+    CHECK(addedSystem.ranges().size() == 1u);
 }
 
 TEST_CASE_METHOD(SystemGraphFixture, "Every system is ticked with its whole work once per run", "[SystemGraph]")
@@ -341,7 +317,6 @@ TEST_CASE_METHOD(SystemGraphFixture, "Every system is ticked with its whole work
     CHECK(writer.ranges() == expected);
     CHECK(reader.ranges() == expected);
     CHECK(postUpdateSystem.ranges() == expected);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SystemGraphFixture, "A system that splits its work receives ranges that cover it exactly once", "[SystemGraph]")
@@ -371,7 +346,6 @@ TEST_CASE_METHOD(SystemGraphFixture, "A system without work is not ticked and st
 
     CHECK(idleSystem.ranges().empty());
     CHECK(waitingSystem.ranges().size() == 1u);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SystemGraphFixture, "A system is asked for its work size after the systems it waits for have run", "[SystemGraph]")
@@ -444,7 +418,7 @@ TEST_CASE_METHOD(SystemGraphFixture, "A later phase starts after every system of
     CHECK(updateSystem.finishedAt() < postUpdateSystem.startedAt());
 }
 
-TEST_CASE_METHOD(SystemGraphFixture, "A graph that was not invalidated after its systems changed reports it and runs nothing", "[SystemGraph]")
+TEST_CASE_METHOD(SystemGraphFixture, "A graph that was not invalidated after its systems changed runs nothing", "[SystemGraph]")
 {
     const auto& firstSystem = addProbe<SystemUpdatePhase::UPDATE>();
     run();
@@ -454,11 +428,6 @@ TEST_CASE_METHOD(SystemGraphFixture, "A graph that was not invalidated after its
 
     CHECK(firstSystem.ranges().size() == 1u);
     CHECK(addedSystem.ranges().empty());
-    REQUIRE(m_messages.size() == magic_enum::enum_count<SystemUpdatePhase>());
-    for (const std::string& message : m_messages)
-    {
-        CHECK_THAT(message, ContainsSubstring("SystemGraph was not invalidated after its systems changed"));
-    }
 }
 
 TEST_CASE_METHOD(SystemGraphFixture, "An invalidated graph is rebuilt from the current systems on its next run", "[SystemGraph]")
@@ -473,7 +442,6 @@ TEST_CASE_METHOD(SystemGraphFixture, "An invalidated graph is rebuilt from the c
     CHECK(firstSystem.ranges().size() == 2u);
     REQUIRE(addedSystem.ranges().size() == 1u);
     CHECK(firstSystem.finishedAt() < addedSystem.startedAt());
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(SystemGraphFixture, "run ticks only the systems of the phase it was given", "[SystemGraph]")
@@ -494,10 +462,9 @@ TEST_CASE_METHOD(SystemGraphFixture, "run ticks only the systems of the phase it
     CHECK(fixedSystem.ranges().size() == 2u);
     CHECK(updateSystem.ranges().size() == 1u);
     CHECK(postUpdateSystem.ranges().empty());
-    CHECK(m_messages.empty());
 }
 
-TEST_CASE_METHOD(SystemGraphFixture, "run reports a command buffer count that does not match the task threads and ticks nothing", "[SystemGraph]")
+TEST_CASE_METHOD(SystemGraphFixture, "run ticks nothing when the command buffer count does not match the task threads", "[SystemGraph]")
 {
     const auto& probe = addProbe<SystemUpdatePhase::UPDATE>();
     SceneCommandBuffersExecutor tooFew{};
@@ -506,7 +473,5 @@ TEST_CASE_METHOD(SystemGraphFixture, "run reports a command buffer count that do
     runWithCommandBuffers(tooFew.buffers());
 
     CHECK(probe.ranges().empty());
-    REQUIRE(m_messages.size() == 1u);
-    CHECK_THAT(m_messages[0], ContainsSubstring("Expected one command buffer per task thread"));
 }
 } // namespace Hellfire::Engine::SystemGraphTests

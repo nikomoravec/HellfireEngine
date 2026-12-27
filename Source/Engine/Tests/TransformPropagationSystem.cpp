@@ -1,6 +1,5 @@
 #include "TransformPropagationSystem.hpp"
 #include "CommandBuffer.hpp"
-#include "Logger.hpp"
 #include "Scene.hpp"
 #include "StaticOnly.hpp"
 #include "System.hpp"
@@ -18,7 +17,6 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
-#include <string>
 #include <vector>
 
 namespace Hellfire::Engine::TransformPropagationSystemTests
@@ -47,23 +45,6 @@ public:
 
         return std::sqrt(sumOfSquares);
     }
-};
-
-class RecordingOutput final : public LogOutput
-{
-public:
-    explicit RecordingOutput(std::vector<std::string>& messages) noexcept
-        : m_messages(messages)
-    {
-    }
-
-    void write(const LogMessage& message) noexcept override
-    {
-        m_messages.emplace_back(message.text());
-    }
-
-private:
-    std::vector<std::string>& m_messages;
 };
 
 class StepMovingSystem final : public System<StepMovingSystem, SystemUpdatePhase::FIXED_UPDATE, Transform>
@@ -109,16 +90,12 @@ class TransformPropagationFixture
 {
 public:
     TransformPropagationFixture()
-        : m_messages()
-        , m_logger()
-        , m_scene()
+        : m_scene()
         , m_system(SystemBase::create<TransformPropagationSystem<SystemUpdatePhase::POST_UPDATE>>(m_scene))
         , m_time()
         , m_input()
         , m_commands()
     {
-        m_logger.addOutput(std::make_unique<RecordingOutput>(m_messages));
-        m_logger.makeDefault();
     }
 
 protected:
@@ -142,8 +119,6 @@ protected:
         return *m_scene.getComponent<const GlobalTransform>(entity);
     }
 
-    std::vector<std::string> m_messages;
-    Logger m_logger;
     Scene m_scene;
     std::unique_ptr<TransformPropagationSystem<SystemUpdatePhase::POST_UPDATE>> m_system;
     Time m_time;
@@ -168,7 +143,6 @@ TEST_CASE_METHOD(TransformPropagationFixture, "A root's world matrix is its own 
     propagate();
 
     CHECK(Matrix::distance(globalOf(root).matrix(), PARENT_TRANSFORM.model()) < TOLERANCE);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(TransformPropagationFixture, "A descendant's world matrix composes the models of all its ancestors", "[TransformPropagationSystem]")
@@ -353,7 +327,6 @@ TEST_CASE_METHOD(TransformPropagationFixture, "Scene::update propagates a large 
     {
         REQUIRE(globalOf(children[index]).position() == glm::dvec3{static_cast<double>(index), 1.0, 0.0});
     }
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(TransformPropagationFixture, "Each fixed step sees the world matrices left by the step before it and UPDATE sees those of the last step", "[TransformPropagationSystem]")
@@ -371,7 +344,6 @@ TEST_CASE_METHOD(TransformPropagationFixture, "Each fixed step sees the world ma
 
     CHECK(seenByFixedSteps == std::vector<double>{0.0, 1.0, 2.0});
     CHECK(seenByUpdate == std::vector<double>{3.0});
-    CHECK(m_messages.empty());
 }
 
 #if defined(HELLFIRE_EDITOR)

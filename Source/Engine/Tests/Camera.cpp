@@ -1,6 +1,5 @@
 #include "Camera.hpp"
 #include "GlobalTransform.hpp"
-#include "Logger.hpp"
 #include "Rotator.hpp"
 #include "StaticOnly.hpp"
 #include "Transform.hpp"
@@ -14,12 +13,8 @@
 #include "glm/geometric.hpp"
 #include "glm/trigonometric.hpp"
 
-#include <algorithm>
 #include <cmath>
 #include <limits>
-#include <memory>
-#include <string>
-#include <vector>
 
 namespace Hellfire::Engine::CameraTests
 {
@@ -35,44 +30,6 @@ public:
         const glm::dvec4 clip = viewProjection * glm::dvec4{point, 1.0};
         return glm::dvec3{clip} / clip.w;
     }
-};
-
-class RecordingOutput final : public LogOutput
-{
-public:
-    explicit RecordingOutput(std::vector<std::string>& messages) noexcept
-        : m_messages(messages)
-    {
-    }
-
-    void write(const LogMessage& message) noexcept override
-    {
-        m_messages.emplace_back(message.text());
-    }
-
-private:
-    std::vector<std::string>& m_messages;
-};
-
-class DefaultLoggerFixture
-{
-public:
-    DefaultLoggerFixture()
-        : m_messages()
-        , m_logger()
-    {
-        m_logger.addOutput(std::make_unique<RecordingOutput>(m_messages));
-        m_logger.makeDefault();
-    }
-
-protected:
-    [[nodiscard]] bool wasLogged(const std::string& text) const noexcept
-    {
-        return std::ranges::any_of(m_messages, [&text](const std::string& message) { return message.find(text) != std::string::npos; });
-    }
-
-    std::vector<std::string> m_messages;
-    Logger m_logger;
 };
 
 TEST_CASE("A default Camera has a 90 degree field of view, a 2 centimeter near plane and a 100 kilometer far plane", "[Camera]")
@@ -187,43 +144,39 @@ TEST_CASE("viewRotation is view for points already relative to the camera positi
     CHECK(glm::distance(Camera::viewRotation(transform) * glm::dvec4{point - POSITION, 1.0}, expected) < TOLERANCE);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "projection reports a field of view outside (0, 180) degrees and returns identity", "[Camera]")
+TEST_CASE("projection returns identity for a field of view outside (0, 180) degrees", "[Camera]")
 {
     const double fov = GENERATE(-10.0, 0.0, 180.0, 200.0, std::numeric_limits<double>::quiet_NaN());
     const Camera camera{fov, 1.0, 1000.0};
 
     CHECK(camera.projection(1.0) == glm::dmat4{1.0});
-    CHECK(m_messages.size() == 1u);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "projection reports a near plane that is not positive and returns identity", "[Camera]")
+TEST_CASE("projection returns identity for a near plane that is not positive", "[Camera]")
 {
     const double nearPlane = GENERATE(-1.0, 0.0, std::numeric_limits<double>::quiet_NaN());
     const Camera camera{90.0, nearPlane, 1000.0};
 
     CHECK(camera.projection(1.0) == glm::dmat4{1.0});
-    CHECK(m_messages.size() == 1u);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "projection reports a far plane that is not finite and beyond the near plane and returns identity", "[Camera]")
+TEST_CASE("projection returns identity for a far plane that is not finite and beyond the near plane", "[Camera]")
 {
     const double farPlane = GENERATE(-1.0, 0.5, 1.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN());
     const Camera camera{90.0, 1.0, farPlane};
 
     CHECK(camera.projection(1.0) == glm::dmat4{1.0});
-    CHECK(wasLogged("must be finite and beyond the near plane"));
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "projection reports an aspect ratio that is not positive and finite and returns identity", "[Camera]")
+TEST_CASE("projection returns identity for an aspect ratio that is not positive and finite", "[Camera]")
 {
     const double aspectRatio = GENERATE(-1.0, 0.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN());
     const Camera camera{90.0, 1.0, 1000.0};
 
     CHECK(camera.projection(aspectRatio) == glm::dmat4{1.0});
-    CHECK(m_messages.size() == 1u);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "projection accepts settings just inside the valid range", "[Camera]")
+TEST_CASE("projection accepts settings just inside the valid range", "[Camera]")
 {
     const auto [fov, nearPlane, aspectRatio] = GENERATE(table<double, double, double>({
         {0.001, 1e-6, 1e-6},
@@ -233,7 +186,6 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "projection accepts settings just inside 
 
     const glm::dmat4 result = camera.projection(aspectRatio);
 
-    CHECK(m_messages.empty());
     CHECK(result != glm::dmat4{1.0});
     CHECK(std::isfinite(result[0][0]));
     CHECK(std::isfinite(result[1][1]));

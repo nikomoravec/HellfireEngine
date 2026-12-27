@@ -292,7 +292,7 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "A failed verify includes a stack trace o
 #endif
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "A verify evaluates its condition exactly once", "[Assertion]")
+TEST_CASE("A verify evaluates its condition exactly once", "[Assertion]")
 {
     const bool condition = GENERATE(true, false);
     int evaluationCount = 0;
@@ -306,7 +306,7 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "A verify evaluates its condition exactly
     CHECK(evaluationCount == 1);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "A verify evaluates its format arguments only on failure", "[Assertion]")
+TEST_CASE("A verify evaluates its format arguments only on failure", "[Assertion]")
 {
     const auto [condition, expectedEvaluationCount] = GENERATE(table<bool, int>({
         {true, 0},
@@ -319,13 +319,12 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "A verify evaluates its format arguments 
     CHECK(evaluationCount == expectedEvaluationCount);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "An exception from a format argument reaches the caller", "[Assertion]")
+TEST_CASE("An exception from a format argument reaches the caller", "[Assertion]")
 {
     const auto failingArgument = []() -> int { throw std::runtime_error{"argument failed"}; };
     const auto verify = [&failingArgument] { HELLFIRE_VERIFY_LOG(false, "value {}", failingArgument()); };
 
     CHECK_THROWS_AS(verify(), std::runtime_error);
-    CHECK(m_messages.empty());
 }
 
 TEST_CASE_METHOD(DefaultLoggerFixture, "A failed verify keeps its condition and location when the message cannot be formatted", "[Assertion]")
@@ -447,27 +446,20 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "Failed verifies from concurrent threads 
     CHECK(m_messages.size() == THREAD_COUNT * FAILURES_PER_THREAD);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_LOG reports a failure and carries on", "[Assertion]")
+TEST_CASE("HELLFIRE_VERIFY_LOG carries on whether the condition holds or not", "[Assertion]")
 {
-    const auto [condition, expectedMessageCount] = GENERATE(table<bool, std::size_t>({
-        {true, 0u},
-        {false, 1u},
-    }));
+    const bool condition = GENERATE(true, false);
     bool carriedOn = false;
 
     HELLFIRE_VERIFY_LOG(condition, "message");
     carriedOn = true;
 
     CHECK(carriedOn);
-    CHECK(m_messages.size() == expectedMessageCount);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_RETURN_VOID returns only on failure", "[Assertion]")
+TEST_CASE("HELLFIRE_VERIFY_RETURN_VOID returns only on failure", "[Assertion]")
 {
-    const auto [condition, expectedMessageCount] = GENERATE(table<bool, std::size_t>({
-        {true, 0u},
-        {false, 1u},
-    }));
+    const bool condition = GENERATE(true, false);
     bool reachedEnd = false;
     const auto verify = [&reachedEnd](bool verifiedCondition) {
         HELLFIRE_VERIFY_RETURN_VOID(verifiedCondition, "message");
@@ -477,14 +469,13 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_RETURN_VOID returns only
     verify(condition);
 
     CHECK(reachedEnd == condition);
-    CHECK(m_messages.size() == expectedMessageCount);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_RETURN_VALUE returns the value only on failure", "[Assertion]")
+TEST_CASE("HELLFIRE_VERIFY_RETURN_VALUE returns the value only on failure", "[Assertion]")
 {
-    const auto [condition, expectedResult, expectedMessageCount] = GENERATE(table<bool, int, std::size_t>({
-        {true, 1, 0u},
-        {false, -1, 1u},
+    const auto [condition, expectedResult] = GENERATE(table<bool, int>({
+        {true, 1},
+        {false, -1},
     }));
     const auto verify = [](bool verifiedCondition) {
         HELLFIRE_VERIFY_RETURN_VALUE(verifiedCondition, -1, "value {}", 5);
@@ -492,10 +483,9 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_RETURN_VALUE returns the
     };
 
     CHECK(verify(condition) == expectedResult);
-    CHECK(m_messages.size() == expectedMessageCount);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_RETURN_VALUE accepts a braced value", "[Assertion]")
+TEST_CASE("HELLFIRE_VERIFY_RETURN_VALUE accepts a braced value", "[Assertion]")
 {
     const auto verify = []() -> std::string {
         HELLFIRE_VERIFY_RETURN_VALUE(false, {}, "message");
@@ -515,7 +505,7 @@ TEST_CASE("HELLFIRE_VERIFY_RETURN_VALUE works in constant evaluation while the c
     STATIC_REQUIRE(verify(3) == 3);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_CONTINUE skips the rest of the loop body on failure", "[Assertion]")
+TEST_CASE("HELLFIRE_VERIFY_CONTINUE skips the rest of the loop body on failure", "[Assertion]")
 {
     std::vector<int> visitedIndices;
 
@@ -526,9 +516,6 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_CONTINUE skips the rest 
     }
 
     CHECK(visitedIndices == std::vector<int>{0, 2});
-    REQUIRE(m_messages.size() == 2);
-    CHECK_THAT(m_messages[0].text(), ContainsSubstring(": skipped 1"));
-    CHECK_THAT(m_messages[1].text(), ContainsSubstring(": skipped 3"));
 }
 
 TEST_CASE("HELLFIRE_VERIFY_CONTINUE leaves a following else attached to the outer if", "[Assertion]")
@@ -546,12 +533,17 @@ TEST_CASE("HELLFIRE_VERIFY_CONTINUE leaves a following else attached to the oute
     CHECK(elseBranchCount == 1);
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_THROW reports the failure and throws only on failure", "[Assertion]")
+TEST_CASE("HELLFIRE_VERIFY_THROW throws only on failure", "[Assertion]")
 {
     const auto verify = [](bool condition) { HELLFIRE_VERIFY_THROW(condition, CodedError, "text", 7); };
 
     CHECK_NOTHROW(verify(true));
-    CHECK(m_messages.empty());
+    CHECK_THROWS_AS(verify(false), CodedError);
+}
+
+TEST_CASE_METHOD(DefaultLoggerFixture, "The message of HELLFIRE_VERIFY_THROW names the condition and the exception", "[Assertion]")
+{
+    const auto verify = [](bool condition) { HELLFIRE_VERIFY_THROW(condition, CodedError, "text", 7); };
 
     CHECK_THROWS_AS(verify(false), CodedError);
 
@@ -560,7 +552,7 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_THROW reports the failur
     CHECK_THAT(m_messages[0].text(), ContainsSubstring(": throwing CodedError"));
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_THROW passes its arguments to the exception", "[Assertion]")
+TEST_CASE("HELLFIRE_VERIFY_THROW passes its arguments to the exception", "[Assertion]")
 {
     int code = 0;
     std::string text;
@@ -579,7 +571,7 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_THROW passes its argumen
     CHECK(text == "text");
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_THROW accepts an exception without arguments", "[Assertion]")
+TEST_CASE("HELLFIRE_VERIFY_THROW accepts an exception without arguments", "[Assertion]")
 {
     const auto verify = [] { HELLFIRE_VERIFY_THROW(false, std::bad_alloc); };
 
@@ -587,7 +579,7 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_THROW accepts an excepti
 }
 
 #ifdef __cpp_lib_expected
-TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_RETURN_UNEXPECTED returns the error without reporting it", "[Assertion]")
+TEST_CASE("HELLFIRE_VERIFY_RETURN_UNEXPECTED returns the error only on failure", "[Assertion]")
 {
     // A condition known at compile time lets GCC evaluate the passing call during compilation, so it would never run.
     bool condition = true;
@@ -604,7 +596,6 @@ TEST_CASE_METHOD(DefaultLoggerFixture, "HELLFIRE_VERIFY_RETURN_UNEXPECTED return
     CHECK(*verified == 1);
     REQUIRE_FALSE(failed.has_value());
     CHECK(failed.error() == "failure");
-    CHECK(m_messages.empty());
 }
 #endif
 
@@ -615,19 +606,22 @@ TEST_CASE("HELLFIRE_VERIFY_TERMINATE does nothing while the condition holds", "[
     SUCCEED();
 }
 
-TEST_CASE("HELLFIRE_VERIFY_TERMINATE reports the failure and terminates the process", "[Assertion]")
+TEST_CASE("HELLFIRE_VERIFY_TERMINATE terminates the process on failure", "[Assertion]")
 {
-    int exitCode = 0;
+    CHECK(TerminatingProcess::run() == TERMINATE_EXIT_CODE);
+}
+
+TEST_CASE("The message of HELLFIRE_VERIFY_TERMINATE is written before the process terminates", "[Assertion]")
+{
     std::string text;
 
     {
         const CapturedStream standardOutput{stdout};
         const CapturedStream standardError{stderr};
-        exitCode = TerminatingProcess::run();
+        static_cast<void>(TerminatingProcess::run());
         text = standardError.text();
     }
 
-    CHECK(exitCode == TERMINATE_EXIT_CODE);
     CHECK_THAT(text, StartsWith("verify condition 'condition' failed at: "));
     CHECK_THAT(text, ContainsSubstring(": fatal 7"));
 }

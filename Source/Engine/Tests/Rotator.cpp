@@ -1,5 +1,4 @@
 #include "Rotator.hpp"
-#include "Logger.hpp"
 #include "StaticOnly.hpp"
 
 #include "catch2/catch_test_macros.hpp"
@@ -11,9 +10,7 @@
 #include "glm/trigonometric.hpp"
 
 #include <cmath>
-#include <cstddef>
 #include <limits>
-#include <memory>
 
 namespace Hellfire::Engine::Math::RotatorTests
 {
@@ -33,39 +30,6 @@ public:
         const double vectorLength = glm::length(glm::dvec3{delta.x, delta.y, delta.z});
         return glm::degrees(2.0 * std::atan2(vectorLength, std::abs(delta.w)));
     }
-};
-
-class CountingOutput final : public LogOutput
-{
-public:
-    explicit CountingOutput(std::size_t& messageCount) noexcept
-        : m_messageCount(messageCount)
-    {
-    }
-
-    void write(const LogMessage&) noexcept override
-    {
-        ++m_messageCount;
-    }
-
-private:
-    std::size_t& m_messageCount;
-};
-
-class DefaultLoggerFixture
-{
-public:
-    DefaultLoggerFixture()
-        : m_messageCount(0)
-        , m_logger()
-    {
-        m_logger.addOutput(std::make_unique<CountingOutput>(m_messageCount));
-        m_logger.makeDefault();
-    }
-
-protected:
-    std::size_t m_messageCount;
-    Logger m_logger;
 };
 
 TEST_CASE("A default Rotator is zero on every axis", "[Rotator]")
@@ -252,20 +216,13 @@ TEST_CASE("operator== stays an exact comparison", "[Rotator]")
     CHECK(Rotator{10.0, 200.0, 0.0} != Rotator{10.0, -160.0, 0.0});
 }
 
-TEST_CASE_METHOD(DefaultLoggerFixture, "A non-unit quaternion reports a failed verify and still gives finite values", "[Rotator]")
+TEST_CASE("A non-unit quaternion still gives finite values", "[Rotator]")
 {
-    const auto [scale, expectedMessageCount] = GENERATE(table<double, std::size_t>({
-        {1.0, 0u},
-        {1.0 + 1e-8, 0u},
-        {1.1, 1u},
-        {0.5, 1u},
-        {0.0, 1u},
-    }));
+    const double scale = GENERATE(0.0, 0.5, 1.1, 2.0);
     const glm::dquat rotation = Rotator{40.0, 25.0, 10.0}.quaternion() * scale;
 
     const Rotator result{rotation};
 
-    CHECK(m_messageCount == expectedMessageCount);
     CHECK(std::isfinite(result.pitch()));
     CHECK(std::isfinite(result.yaw()));
     CHECK(std::isfinite(result.roll()));

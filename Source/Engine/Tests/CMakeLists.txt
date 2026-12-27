@@ -20,11 +20,18 @@ add_executable(HellfireEngineTests
     Units.cpp
     UUIDv4.cpp
     VersionedComponent.cpp
+    Window.cpp
+    WindowManager.cpp
 )
 
 target_link_libraries(HellfireEngineTests PRIVATE
     Hellfire::Engine
     Catch2::Catch2WithMain
+    glfw
+)
+
+target_compile_definitions(HellfireEngineTests PRIVATE
+    GLFW_INCLUDE_NONE
 )
 
 catch_discover_tests(HellfireEngineTests)

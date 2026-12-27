@@ -38,6 +38,10 @@ target_compile_definitions(Hellfire PUBLIC
     $<$<BOOL:${WITH_EDITOR}>:HELLFIRE_EDITOR>
 )
 
+target_compile_definitions(Hellfire PRIVATE
+    GLFW_INCLUDE_NONE
+)
+
 if (HELLFIRE_BUILD_TESTS)
     add_subdirectory(Tests)
 endif()

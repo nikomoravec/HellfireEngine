@@ -8,6 +8,7 @@ add_executable(HellfireEngineTests
     Hash.cpp
     Input.cpp
     Logger.cpp
+    ResourceTable.cpp
     Rotator.cpp
     Scene.cpp
     SceneCommands.cpp

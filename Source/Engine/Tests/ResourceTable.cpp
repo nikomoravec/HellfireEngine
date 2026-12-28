@@ -11,12 +11,6 @@
 
 namespace Hellfire::Engine::ResourceTableTests
 {
-class TextureTag;
-class BufferTag;
-
-using TextureHandle = ResourceHandle<TextureTag>;
-using BufferHandle = ResourceHandle<BufferTag>;
-
 class Texture final
 {
 public:

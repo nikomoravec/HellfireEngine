@@ -55,4 +55,8 @@ struct IsResourceHandle<ResourceHandle<Tag>> : std::true_type
 
 template<typename T>
 concept ResourceHandleType = IsResourceHandle<T>::value;
+
+using TextureHandle = ResourceHandle<struct TextureTag>;
+using BufferHandle = ResourceHandle<struct BufferTag>;
+using ShaderHandle = ResourceHandle<struct ShaderTag>; // glProgram or 2x(fragment, vertex) VkShaderModule/MTLFunction
 } // namespace Hellfire::Engine

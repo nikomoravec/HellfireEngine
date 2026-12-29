@@ -5,6 +5,7 @@ add_executable(HellfireEngineTests
     ConstructibleFromInitializerList.cpp
     EntityReference.cpp
     GlobalTransform.cpp
+    GraphicsPipelineDescription.cpp
     Hash.cpp
     Input.cpp
     Logger.cpp

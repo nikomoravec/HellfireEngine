@@ -21,6 +21,7 @@ add_executable(HellfireEngineTests
     Units.cpp
     UUIDv4.cpp
     VersionedComponent.cpp
+    VertexLayout.cpp
     Window.cpp
     WindowManager.cpp
 )

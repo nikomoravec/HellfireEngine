@@ -59,4 +59,5 @@ concept ResourceHandleType = IsResourceHandle<T>::value;
 using TextureHandle = ResourceHandle<struct TextureTag>;
 using BufferHandle = ResourceHandle<struct BufferTag>;
 using ShaderHandle = ResourceHandle<struct ShaderTag>; // glProgram or 2x(fragment, vertex) VkShaderModule/MTLFunction
+using GraphicsPipelineHandle = ResourceHandle<struct GraphicsPipelineTag>;
 } // namespace Hellfire::Engine

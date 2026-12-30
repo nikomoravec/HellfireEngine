@@ -16,6 +16,7 @@ add_executable(HellfireEngineTests
     StringId.cpp
     System.cpp
     SystemGraph.cpp
+    TextureDescription.cpp
     Time.cpp
     Transform.cpp
     TransformPropagationSystem.cpp

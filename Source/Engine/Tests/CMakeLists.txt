@@ -13,6 +13,7 @@ add_executable(HellfireEngineTests
     Rotator.cpp
     Scene.cpp
     SceneCommands.cpp
+    Std140.cpp
     StringId.cpp
     System.cpp
     SystemGraph.cpp

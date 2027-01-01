@@ -3,6 +3,7 @@ add_executable(HellfireEngineTests
     Camera.cpp
     CommandBuffer.cpp
     CommandList.cpp
+    CommandQueue.cpp
     ConstructibleFromInitializerList.cpp
     EntityReference.cpp
     GlobalTransform.cpp
@@ -22,6 +23,7 @@ add_executable(HellfireEngineTests
     Time.cpp
     Transform.cpp
     TransformPropagationSystem.cpp
+    UniqueResource.cpp
     Units.cpp
     UUIDv4.cpp
     VersionedComponent.cpp

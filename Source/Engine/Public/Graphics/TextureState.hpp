@@ -11,6 +11,7 @@ enum class TextureState : uint32_t
     SHADER_READ,
     COLOR_TARGET,
     DEPTH_READ,
-    DEPTH_WRITE
+    DEPTH_WRITE,
+    PRESENT
 };
 } // namespace Hellfire::Engine::Graphics

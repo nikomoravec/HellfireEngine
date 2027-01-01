@@ -2,6 +2,7 @@ add_executable(HellfireEngineTests
     Assertion.cpp
     Camera.cpp
     CommandBuffer.cpp
+    CommandList.cpp
     ConstructibleFromInitializerList.cpp
     EntityReference.cpp
     GlobalTransform.cpp

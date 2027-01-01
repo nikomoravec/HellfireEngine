@@ -64,6 +64,7 @@ public:
 
     void reset() noexcept;
 
+    [[nodiscard]] bool isComplete() const noexcept;
     [[nodiscard]] std::span<const RenderCommand> commands() const noexcept;
     [[nodiscard]] std::span<const ColorAttachment> colorAttachments() const noexcept;
     [[nodiscard]] std::span<const std::byte> uniformBytes() const noexcept;

@@ -174,6 +174,11 @@ void CommandList::reset() noexcept
     m_debugState = DebugState{};
 }
 
+bool CommandList::isComplete() const noexcept
+{
+    return !m_debugState.isRendering() && !m_debugState.isInsideDebugGroup();
+}
+
 std::span<const RenderCommand> CommandList::commands() const noexcept
 {
     return m_commands;

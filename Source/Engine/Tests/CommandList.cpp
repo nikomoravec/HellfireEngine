@@ -472,4 +472,42 @@ TEST_CASE("reset forgets an open rendering and an open debug group", "[CommandLi
     Recording::begin(list);
     CHECK(Recording::last<Commands::BeginRendering>(list).firstColor() == 0);
 }
+
+TEST_CASE("A command list is complete while no rendering is open", "[CommandList]")
+{
+    CommandList list;
+    CHECK(list.isComplete());
+
+    Recording::begin(list);
+    CHECK_FALSE(list.isComplete());
+
+    list.endRendering();
+    CHECK(list.isComplete());
+}
+
+TEST_CASE("A command list is complete while no debug group is open", "[CommandList]")
+{
+    CommandList list;
+
+    list.pushDebugGroup("Frame");
+    list.pushDebugGroup("Shadows");
+    CHECK_FALSE(list.isComplete());
+
+    list.popDebugGroup();
+    CHECK_FALSE(list.isComplete());
+
+    list.popDebugGroup();
+    CHECK(list.isComplete());
+}
+
+TEST_CASE("reset makes an open command list complete", "[CommandList]")
+{
+    CommandList list;
+    list.pushDebugGroup("Frame");
+    Recording::begin(list);
+
+    list.reset();
+
+    CHECK(list.isComplete());
+}
 } // namespace Hellfire::Engine::Graphics::CommandListTests
